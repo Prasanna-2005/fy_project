@@ -1,5 +1,5 @@
 function make_comparison_plots()
-% MAKE_COMPARISON_PLOTS  Generate 2 comparison figures (300 DPI PNG + FIG)
+% MAKE_COMPARISON_PLOTS  Generate 3 comparison figures (300 DPI PNG + FIG)
 %   comparing BDTR vs. STAR in V2/comparison_plots/.
 %   Reads only from precomputed CSVs (BDTR/results, STAR/results).
 %   Uses strictly "BDTR" and "STAR" labels everywhere.
@@ -25,6 +25,7 @@ colStar = [0.08, 0.42, 0.70];  % Deep blue
 files = {};
 files = [files, makeComp1CompletionRate(TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
 files = [files, makeComp2AttackTrends(TbA, TsA, cfgExp, colBdtr, colStar, outDir)];
+files = [files, makeComp3ResilienceSpace(TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
 
 fprintf('\n====================================================================================\n');
 fprintf('  MAKE_COMPARISON_PLOTS COMPLETE (%d files written to %s)\n', numel(files), outDir);
@@ -200,6 +201,132 @@ lg.Layout.Tile = 'north';
 lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.65 0.65 0.65];
 
 files = saveFigureBoth(hFig, outDir, 'comp2_attack_trends', 300);
+end
+
+%% ================= COMP 3: RESILIENCE SPACE (R_time vs R_task) =================
+function files = makeComp3ResilienceSpace(TbM, TsM, cfgExp, colBdtr, colStar, outDir)
+scenarios = cfgExp.scenarios.names;
+xLim = [0.35, 0.85];
+yLim = [0.45, 1.00];
+criLevels = [0.50, 0.60, 0.70, 0.80];
+
+hFig = figure('Name', 'Comparison 3: Resilience Space (BDTR vs STAR)', 'Color', 'w', ...
+    'Visible', 'off', 'Position', [70, 70, 1220, 560]);
+try hFig.Theme = 'light'; catch, end
+tl = tiledlayout(hFig, 1, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+title(tl, 'Resilience Space: BDTR vs. STAR (Monte Carlo, n = 300 paired seeds, Random @ 0.55)', ...
+    'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0]);
+
+hLegB = gobjects(1);
+hLegS = gobjects(1);
+hLegC = gobjects(1);
+
+% Label anchor x-coordinates in empty margins along CRI = 0.5*(x + y) => y = 2*CRI - x
+criLabelX = [0.372, 0.372, 0.430, 0.630];
+
+for si = 1:numel(scenarios)
+    sc    = scenarios{si};
+    scDef = cfgExp.scenarios.(sc);
+    ax    = nexttile(tl, si);
+    hold(ax, 'on');
+
+    mB = strcmpi(TbM.scenario, sc);
+    mS = strcmpi(TsM.scenario, sc);
+
+    rtB = TbM.R_time(mB); rkB = TbM.R_task(mB); criB = TbM.CRI(mB);
+    rtS = TsM.R_time(mS); rkS = TsM.R_task(mS); criS = TsM.CRI(mS);
+
+    % 1. CRI iso-contours (CRI = 0.5*R_time + 0.5*R_task => y = 2*c - x)
+    xGrid = linspace(xLim(1), xLim(2), 200);
+    for li = 1:numel(criLevels)
+        cVal = criLevels(li);
+        yLine = 2 * cVal - xGrid;
+        inBox = (yLine >= yLim(1)) & (yLine <= yLim(2));
+        hTmp = plot(ax, xGrid(inBox), yLine(inBox), '--', 'Color', [0.58 0.58 0.58], ...
+            'LineWidth', 1.1, 'HandleVisibility', 'off');
+        if si == 1 && li == 1
+            hLegC = hTmp;
+        end
+        lx = criLabelX(li);
+        ly = 2 * cVal - lx;
+        if ly >= yLim(1) + 0.01 && ly <= yLim(2) - 0.01
+            text(ax, lx, ly, sprintf('CRI = %.2f', cVal), ...
+                'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle', ...
+                'FontSize', 8.5, 'FontWeight', 'bold', 'Color', [0.36 0.36 0.36], ...
+                'BackgroundColor', [1 1 1], 'Margin', 1.5);
+        end
+    end
+
+    % 2. Semi-transparent scatter clouds
+    scatter(ax, rtB, rkB, 20, colBdtr, 'filled', 'MarkerFaceAlpha', 0.25, ...
+        'MarkerEdgeColor', 'none', 'HandleVisibility', 'off');
+    scatter(ax, rtS, rkS, 20, colStar, 'filled', 'MarkerFaceAlpha', 0.25, ...
+        'MarkerEdgeColor', 'none', 'HandleVisibility', 'off');
+
+    % 3. 1-SD covariance ellipses
+    drawCovEllipse(ax, rtB, rkB, colBdtr);
+    drawCovEllipse(ax, rtS, rkS, colStar);
+
+    % 4. Mean centroids & shift arrow
+    mxB = mean(rtB); myB = mean(rkB);
+    mxS = mean(rtS); myS = mean(rkS);
+
+    quiver(ax, mxB, myB, mxS - mxB, myS - myB, 0, ...
+        'Color', [0.12 0.12 0.12], 'LineWidth', 1.8, 'MaxHeadSize', 0.35, ...
+        'HandleVisibility', 'off');
+
+    hCentB = plot(ax, mxB, myB, 'd', 'MarkerSize', 10, 'MarkerFaceColor', colBdtr, ...
+        'MarkerEdgeColor', [0 0 0], 'LineWidth', 1.3, 'DisplayName', 'BDTR');
+    hCentS = plot(ax, mxS, myS, 'p', 'MarkerSize', 13, 'MarkerFaceColor', colStar, ...
+        'MarkerEdgeColor', [0 0 0], 'LineWidth', 1.2, 'DisplayName', 'STAR');
+
+    if si == 1
+        hLegB = hCentB;
+        hLegS = hCentS;
+    end
+
+    % Annotation box in clean bottom-right corner
+    dRt  = mxS - mxB;
+    dRk  = myS - myB;
+    dCri = mean(criS) - mean(criB);
+    shiftTxt = sprintf('Mean Shift (BDTR -> STAR)\n\\DeltaR_{time}: +%.3f\n\\DeltaR_{task}: +%.3f\n\\DeltaCRI:   +%.3f', ...
+        dRt, dRk, dCri);
+    text(ax, 0.838, 0.465, shiftTxt, ...
+        'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom', ...
+        'FontSize', 9, 'FontWeight', 'bold', 'Color', [0.10 0.10 0.10], ...
+        'BackgroundColor', [0.98 0.98 0.99], 'EdgeColor', [0.65 0.65 0.65], 'Margin', 5);
+
+    xlim(ax, xLim);
+    ylim(ax, yLim);
+    set(ax, 'XTick', 0.40:0.10:0.80, 'YTick', 0.50:0.10:1.00, 'FontSize', 10, 'FontWeight', 'bold');
+    xlabel(ax, 'Time Resilience (R_{time})', 'FontWeight', 'bold');
+    if si == 1
+        ylabel(ax, 'Task Resilience (R_{task})', 'FontWeight', 'bold');
+    end
+    title(ax, sprintf('%s (%d UAVs, %d tasks)', scDef.label, scDef.nUAV, scDef.nTasks), ...
+        'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+    grid(ax, 'on');
+    styleCleanAxes(ax);
+end
+
+lg = legend([hLegB, hLegS, hLegC], {'BDTR (runs, 1-SD ellipse, mean)', 'STAR (runs, 1-SD ellipse, mean)', 'CRI iso-contours'}, ...
+    'Orientation', 'horizontal', 'FontSize', 10.5, 'FontWeight', 'bold', 'Box', 'on');
+lg.Layout.Tile = 'north';
+lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.65 0.65 0.65];
+
+files = saveFigureBoth(hFig, outDir, 'comp3_resilience_space', 300);
+end
+
+function drawCovEllipse(ax, x, y, col)
+mu = [mean(x), mean(y)];
+C  = cov(x, y);
+[V, D] = eig(C);
+radii = sqrt(max(0, diag(D)));
+theta = linspace(0, 2*pi, 180);
+pts = V * (radii .* [cos(theta); sin(theta)]);
+ex = mu(1) + pts(1, :);
+ey = mu(2) + pts(2, :);
+patch(ax, ex, ey, col, 'FaceAlpha', 0.08, 'EdgeColor', col, 'LineWidth', 1.8, 'HandleVisibility', 'off');
 end
 
 %% ======================= SHARED HELPERS =======================
