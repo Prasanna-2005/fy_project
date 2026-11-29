@@ -43,6 +43,9 @@ function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
         pm.R_task = nComplete / max(1, nT);
         pm.R_time = 1.0;
         pm.CRI = alpha * pm.R_task + (1 - alpha) * pm.R_time;
+        pm.meanPostCompTime = NaN;
+        pm.R_time_legacy = 1.0;
+        pm.CRI_legacy = pm.CRI;
         pm.throughputRecovery = 1.0;
         pm.nAtRisk = 0;
         pm.nSalvaged = 0;
@@ -69,18 +72,7 @@ function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
     nRealloc = numel(salvagedTasks);
 
     % =====================================================================
-    % R_time (Eq. 6): recovery to a new throughput equilibrium.
-    % Denominator is the remaining mission horizon (shared across methods
-    % on a CRN-paired instance). It is NOT min(tEnd, max completeTime).
-    % =====================================================================
-    tSS = detectThroughputEquilibrium(tasks, events, cfg, tEnd, tLastDeg);
-    T_recover = min(deltaT, max(0, tSS - tStart));
-    pm.R_time = max(0, 1 - (T_recover / deltaT));
-
-    % =====================================================================
     % R_task (Eq. 5): completion value plus reallocation gain.
-    % lambda_max is not specified numerically in the paper; keep a bounded
-    % value-weighted ratio with the corrected N_realloc / nAtRisk.
     % =====================================================================
     taskValues = [tasks.priority];
     totalTaskValue = sum(taskValues);
@@ -93,6 +85,28 @@ function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
     pm.R_task = min(1.0, achievedValue / maxTheoreticalValue);
 
     % =====================================================================
+    % Primary R_time: Post-Failure Completion-Time Resilience (AUC)
+    % =====================================================================
+    cTilde = repmat(tEnd, 1, nT);
+    for j = 1:nT
+        if completedMask(j) && ~isnan(tasks(j).completeTime)
+            cTilde(j) = min(tEnd, max(tStart, tasks(j).completeTime));
+        end
+    end
+    C_bar = sum(taskValues .* cTilde) / max(1e-12, totalTaskValue);
+    pm.meanPostCompTime = C_bar;
+    pm.R_time = max(0, min(1.0, 1 - (C_bar - tStart) / deltaT));
+    pm.CRI = alpha * pm.R_task + (1 - alpha) * pm.R_time;
+
+    % =====================================================================
+    % Legacy R_time_legacy & CRI_legacy (queue-threshold heuristic)
+    % =====================================================================
+    tSS = detectThroughputEquilibrium(tasks, events, cfg, tEnd, tLastDeg);
+    T_recover = min(deltaT, max(0, tSS - tStart));
+    pm.R_time_legacy = max(0, 1 - (T_recover / deltaT));
+    pm.CRI_legacy = alpha * pm.R_task + (1 - alpha) * pm.R_time_legacy;
+
+    % =====================================================================
     % Salvage fraction of the true at-risk set (do-nothing counterfactual
     % on TASKS, not swarm throughput Theta).
     % =====================================================================
@@ -102,7 +116,6 @@ function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
         pm.throughputRecovery = 1.0;
     end
 
-    pm.CRI = alpha * pm.R_task + (1 - alpha) * pm.R_time;
     pm.nAtRisk = nAtRisk;
     pm.nSalvaged = nRealloc;
     pm.T_recover = T_recover;

@@ -387,10 +387,13 @@ else
     metrics.meanCompletionTime = mean(completeTimes);
 end
 
-% Paper metrics (CRI, R_task, R_time, ThroughputRecovery)
+% Paper metrics (CRI, R_task, R_time, ThroughputRecovery + legacy audit)
 pm = compute_paper_metrics(tasks, events, cfg, cfg.sim.tEnd);
-metrics.R_task = pm.R_task;
-metrics.R_time = pm.R_time;
-metrics.CRI    = pm.CRI;
+metrics.R_task           = pm.R_task;
+metrics.R_time           = pm.R_time;
+metrics.CRI              = pm.CRI;
 metrics.throughputRecovery = pm.throughputRecovery;
+metrics.meanPostCompTime = pm.meanPostCompTime;
+metrics.R_time_legacy    = pm.R_time_legacy;
+metrics.CRI_legacy       = pm.CRI_legacy;
 end
