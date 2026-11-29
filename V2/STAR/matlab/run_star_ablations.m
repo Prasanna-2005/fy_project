@@ -1,0 +1,141 @@
+function run_star_ablations()
+% RUN_STAR_ABLATIONS  Execute the 7 STAR component ablations (A1-A7).
+%
+%   Paired Attack dataset across 3 strategies (Random, Balanced, Direct)
+%   at strengths {0.55, 0.70} for Small and Large:
+%     30 seeds x 3 strategies x 2 strengths x 2 scenarios = 360 runs/variant
+%     7 variants x 360 = 2,520 total runs
+%
+%   Writes V2/STAR/results/ablations/star_ablation_runs.csv.
+
+starDir = fileparts(mfilename('fullpath'));
+rootDir = fileparts(fileparts(starDir));
+addpath(fullfile(rootDir, 'shared', 'config'));
+addpath(starDir);
+
+w1 = warning('off', 'MATLAB:dispatcher:nameConflict');
+w2 = warning('off', 'MATLAB:mpath:nameNonexistentOrNotADirectory');
+cleanupWarn = onCleanup(@() restoreWarnings(w1, w2));
+
+cfgExp = experiment_config();
+dsDir  = cfgExp.paths.datasetsDir;
+outDir = fullfile(cfgExp.paths.rootDir, 'STAR', 'results', 'ablations');
+if ~exist(outDir, 'dir')
+    mkdir(outDir);
+end
+
+% Define the 7 ablation variants
+variants = { ...
+    struct('name', 'A1_threshold_blind',      'mode', 'star-full',    'opts', struct('thresholdBlind', true)), ...
+    struct('name', 'A2_no_opp_cost',          'mode', 'star-full',    'opts', struct('useOppCost', false)), ...
+    struct('name', 'A3_no_chains',            'mode', 'star-full',    'opts', struct('D_max', 0)), ...
+    struct('name', 'A4_no_displace',          'mode', 'star-full',    'opts', struct('allowDisplace', false)), ...
+    struct('name', 'A5_no_refine',            'mode', 'star-full',    'opts', struct('enableRefine', false)), ...
+    struct('name', 'A6_no_scarcity',          'mode', 'star-full',    'opts', struct('kappa_s', 0)), ...
+    struct('name', 'A7_affected_only_screen', 'mode', 'star-realloc', 'opts', struct('screenScope', 'affected')) ...
+};
+
+targetStrengths = [0.55, 0.70];
+nSc    = numel(cfgExp.scenarios.names);
+nStrat = numel(cfgExp.strategies);
+nReps  = cfgExp.attack.nReps;
+nStr   = numel(cfgExp.attack.strengths);
+
+kIndices = [];
+for kIdx = 1:nStr
+    if any(abs(cfgExp.attack.strengths(kIdx) - targetStrengths) < 1e-9)
+        kIndices(end+1) = kIdx; %#ok<AGROW>
+    end
+end
+assert(numel(kIndices) == 2, 'Expected 2 matching target strengths {0.55, 0.70}.');
+
+runsPerVar = nSc * nStrat * numel(kIndices) * nReps;  % 360
+totalRuns  = numel(variants) * runsPerVar;            % 2,520
+
+% Preload datasets once
+datasets = cell(1, nSc);
+for scIdx = 1:nSc
+    scName  = cfgExp.scenarios.names{scIdx};
+    matPath = fullfile(dsDir, sprintf('attack_%s.mat', scName));
+    assert(exist(matPath, 'file') == 2, 'Missing dataset: %s', matPath);
+    loaded = load(matPath, 'runs');
+    datasets{scIdx} = loaded.runs;
+end
+
+nCols  = 33;  % 32 standard STAR columns + 'variant'
+rows   = cell(totalRuns, nCols);
+rowIdx = 0;
+
+fprintf('====================================================================================\n');
+fprintf('  STAR COMPONENT ABLATIONS: %d RUNS (%d variants x %d runs)\n', ...
+    totalRuns, numel(variants), runsPerVar);
+fprintf('====================================================================================\n');
+tic;
+
+clear sim;
+for vIdx = 1:numel(variants)
+    vDef = variants{vIdx};
+    vStartRow = rowIdx;
+    for scIdx = 1:nSc
+        scName = cfgExp.scenarios.names{scIdx};
+        runs   = datasets{scIdx};
+        for sIdx = 1:nStrat
+            for kIdx = kIndices
+                for rIdx = 1:nReps
+                    item = runs(rIdx, sIdx, kIdx);
+                    assert(ismember(item.seed, cfgExp.attack.seeds), 'Unexpected seed.');
+                    assert(item.cfg.sim.includeTravel == true, 'Expected includeTravel == true.');
+
+                    res = sim(item.cfg, vDef.mode, vDef.opts);
+                    m   = res.metrics;
+
+                    nT = numel(res.tasks);
+                    unfinishedRate = sum(~strcmp({res.tasks.status}, 'complete') & ...
+                                         ~strcmp({res.tasks.status}, 'failed')) / nT;
+                    assert(abs(m.completionRate + m.failedRate + unfinishedRate - 1) < 1e-9, ...
+                        'run_star_ablations:outcomeSum', ...
+                        'Outcome conservation failed on %s %s/%s/%.2f seed %d.', ...
+                        vDef.name, scName, item.strategyCode, item.strength, item.seed);
+
+                    rowIdx = rowIdx + 1;
+                    rows(rowIdx, :) = { ...
+                        string(vDef.name), string(item.scenario), "ablation", ...
+                        string(item.strategyLabel), string(item.strategyCode), ...
+                        item.strength, item.realisedSlots, item.runIndex, ...
+                        item.seed, item.instanceSeed, item.attackSeed, ...
+                        cfgExp.attack.timingWindow(1), cfgExp.attack.timingWindow(2), ...
+                        m.feasibilityRate, m.completionRate, m.failedRate, unfinishedRate, ...
+                        m.reallocationCount, m.preemptionCount, m.meanCompletionTime, ...
+                        m.R_task, m.R_time, m.CRI, m.throughputRecovery, ...
+                        m.meanPostCompTime, m.R_time_legacy, m.CRI_legacy, ...
+                        m.solver_ms_median, m.solver_ms_p95, ...
+                        m.screened_count, m.displaced_count, string(vDef.mode), string(vDef.name) ...
+                    };
+                end
+            end
+        end
+    end
+    fprintf('  [%-24s] completed %d/%d runs (%.1fs elapsed)\n', ...
+        vDef.name, rowIdx - vStartRow, totalRuns, toc);
+end
+
+varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_code', ...
+    'strength', 'realised_slots', 'run_index', 'seed', 'instance_seed', 'attack_seed', ...
+    'timing_window_min', 'timing_window_max', ...
+    'feasibilityRate', 'completionRate', 'failedRate', 'unfinishedRate', ...
+    'reallocationCount', 'preemptionCount', 'meanCompletionTime', ...
+    'R_task', 'R_time', 'CRI', 'throughputRecovery', ...
+    'meanPostCompTime', 'R_time_legacy', 'CRI_legacy', ...
+    'solver_ms_median', 'solver_ms_p95', ...
+    'screened_count', 'displaced_count', 'mode', 'variant'};
+
+resultsTable = cell2table(rows, 'VariableNames', varNames);
+csvPath = fullfile(outDir, 'star_ablation_runs.csv');
+writetable(resultsTable, csvPath);
+fprintf('Saved %d rows to %s\n\n', height(resultsTable), csvPath);
+end
+
+function restoreWarnings(w1, w2)
+    warning(w1);
+    warning(w2);
+end
