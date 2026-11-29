@@ -3,7 +3,7 @@ function run_bdtr_attack()
 %
 % Reads only from shared/config/ and shared/datasets/.
 % Verifies pairing across seeds 1..30 and asserts three-way outcome conservation per run.
-% Writes per-run CSV to results/BDTR/attack/bdtr_attack_runs.csv.
+% Writes per-run CSV to BDTR/results/attack/bdtr_attack_runs.csv.
 
 bdtrDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(bdtrDir));
@@ -23,7 +23,7 @@ assert(isempty(intersect(cfgExp.attack.seeds, cfgExp.montecarlo.seeds)), ...
     'run_bdtr_attack:seedOverlap', 'Attack and Monte Carlo seeds overlap.');
 
 dsDir  = cfgExp.paths.datasetsDir;
-outDir = fullfile(cfgExp.paths.resultsRoot, 'BDTR', 'attack');
+outDir = fullfile(cfgExp.paths.rootDir, 'BDTR', 'results', 'attack');
 if ~exist(outDir, 'dir')
     mkdir(outDir);
 end

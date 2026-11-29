@@ -4,7 +4,7 @@ function run_bdtr_mc()
 % Strategy fixed at Random ('random'), interruption strength fixed at 0.55.
 % Reads only from shared/config/ and shared/datasets/.
 % Asserts fixed conditions and three-way outcome conservation per run.
-% Writes per-run CSV to results/BDTR/montecarlo/bdtr_mc_runs.csv.
+% Writes per-run CSV to BDTR/results/montecarlo/bdtr_mc_runs.csv.
 
 bdtrDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(bdtrDir));
@@ -24,7 +24,7 @@ assert(isempty(intersect(cfgExp.attack.seeds, cfgExp.montecarlo.seeds)), ...
     'run_bdtr_mc:seedOverlap', 'Attack and Monte Carlo seeds overlap.');
 
 dsDir  = cfgExp.paths.datasetsDir;
-outDir = fullfile(cfgExp.paths.resultsRoot, 'BDTR', 'montecarlo');
+outDir = fullfile(cfgExp.paths.rootDir, 'BDTR', 'results', 'montecarlo');
 if ~exist(outDir, 'dir')
     mkdir(outDir);
 end

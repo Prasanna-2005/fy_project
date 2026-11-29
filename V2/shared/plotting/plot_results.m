@@ -2,12 +2,12 @@ function plot_results(algoName, experimentFilter)
 % PLOT_RESULTS  Algorithm-agnostic plot generator for benchmark outputs.
 %
 % Usage:
-%   plot_results("BDTR")               % generates Figures 1-4 from results/BDTR/
+%   plot_results("BDTR")               % generates Figures 1-4 from BDTR/results/
 %   plot_results("BDTR", "attack")     % optional: only attack figures (Fig 1 & Fig 4)
 %   plot_results("BDTR", "montecarlo") % optional: only Monte Carlo figures (Fig 2 & Fig 3)
 %
-% Reads only shared/config/experiment_config.m and results/<ALGO>/.
-% Never reruns any simulation. Writes 300 dpi PNG files to plots/<ALGO>/.
+% Reads only shared/config/experiment_config.m and <ALGO>/results/.
+% Never reruns any simulation. Writes 300 dpi PNG files to <ALGO>/plots/.
 
 if nargin < 1 || isempty(algoName)
     error('plot_results:missingAlgo', 'Algorithm name is required, e.g., plot_results("BDTR").');
@@ -27,7 +27,7 @@ sharedDir = fileparts(plotDir);
 addpath(fullfile(sharedDir, 'config'));
 cfgExp    = experiment_config();
 
-algoResultsDir = fullfile(cfgExp.paths.resultsRoot, algoStr);
+algoResultsDir = fullfile(cfgExp.paths.rootDir, algoStr, 'results');
 if ~exist(algoResultsDir, 'dir')
     error('plot_results:missingAlgoResults', ...
         'Results directory does not exist for algorithm "%s": %s', algoStr, algoResultsDir);
@@ -67,7 +67,7 @@ if ~isempty(missingList)
         'Missing required results for "%s": %s', algoStr, strjoin(missingList, '; '));
 end
 
-outPlotDir = fullfile(cfgExp.paths.plotsRoot, algoStr);
+outPlotDir = fullfile(cfgExp.paths.rootDir, algoStr, 'plots');
 if ~exist(outPlotDir, 'dir')
     mkdir(outPlotDir);
 end
