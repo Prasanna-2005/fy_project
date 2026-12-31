@@ -11,14 +11,22 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
-  Wrench,
+  PanelLeftClose,
+  ChevronDown,
 } from "lucide-react";
 
 import { Counters } from "@/components/Counters";
 import { DroneMark } from "@/components/DroneMark";
 import { EventFeed } from "@/components/EventFeed";
 import { Legend } from "@/components/Legend";
+import { Timeline } from "@/components/Timeline";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -33,7 +41,7 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { clamp, liveCounts, normalizeLog, round1, scenarioFromLog } from "@/lib/log";
 import { buildPreset, CAPABILITIES, emptyScenario, T_END } from "@/lib/preset";
-import type { Method, MissionLog, RunKey, Scenario, Selection, Tool } from "@/lib/types";
+import type { Method, MissionLog, RunKey, RunLog, Scenario, Selection, Tool } from "@/lib/types";
 import { toast } from "sonner";
 
 import { MissionCanvas } from "@/scene/MissionCanvas";
@@ -59,9 +67,16 @@ export function App() {
   const [failCap, setFailCap] = useState("Camera");
   const [failTime, setFailTime] = useState("80");
   const [followEvents, setFollowEvents] = useState(false);
+  const [summaryHidden, setSummaryHidden] = useState(false);
 
   const playbackScenario = scenarioFromLog(log, scenario);
-  const both = Boolean(log?.runs.bdtr && log?.runs.star);
+  const hasBdtr = Boolean(log?.runs.bdtr);
+  const hasStar = Boolean(log?.runs.star);
+  const showBdtr = hasBdtr && !(method === "star" && hasStar);
+  const showStar = hasStar && !(method === "bdtr" && hasBdtr);
+  const both = showBdtr && showStar;
+  const singleRun = log ? (showBdtr ? log.runs.bdtr : log.runs.star) ?? null : null;
+  const singleLabel = log ? (showBdtr && log.runs.bdtr ? "BDTR" : "STAR") : "Setup";
   const tEnd = log?.scenario.tEnd ?? scenario.tEnd ?? T_END;
   const finished = Boolean(log) && time >= tEnd - 1e-6;
 
@@ -256,6 +271,27 @@ export function App() {
     }
   }
 
+  async function loadSavedSample() {
+    try {
+      const response = await fetch("/samples/seed7-both.json");
+      if (!response.ok) throw new Error("Saved replay could not be loaded.");
+      const data = (await response.json()) as MissionLog;
+      if (!data?.runs || !data.scenario) throw new Error("Saved replay is missing scenario or runs.");
+      const normalized = normalizeLog(data);
+      setLog(normalized);
+      setScenario(scenarioFromLog(normalized, scenario));
+      setPresetOn(true);
+      setTime(0);
+      setPlaying(true);
+      setSummaryHidden(false);
+      setStatus("Replaying saved mission");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(message);
+      toast.error(message);
+    }
+  }
+
   async function loadReplayFile(file: File) {
     try {
       const data = JSON.parse(await file.text()) as MissionLog;
@@ -279,8 +315,9 @@ export function App() {
     for (const key of ["bdtr", "star"] as RunKey[]) {
       const run = log.runs[key];
       if (!run) continue;
+      if (key === "bdtr" && !showBdtr) continue;
+      if (key === "star" && !showStar) continue;
       for (const ev of run.events) {
-        if (ev.t > time) continue;
         if (ev.type === "payload_lost") {
           items.push({
             t: ev.t,
@@ -298,7 +335,7 @@ export function App() {
       }
     }
     return items;
-  }, [log, time]);
+  }, [log, showBdtr, showStar]);
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
@@ -358,10 +395,19 @@ export function App() {
             {running ? <Loader2 className="animate-spin" /> : null}
             {running ? "Running mission simulation…" : "Run"}
           </Button>
-          <Button variant="outline" onClick={() => fileRef.current?.click()}>
-            <FolderOpen />
-            Load replay
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                <FolderOpen />
+                Load replay
+                <ChevronDown className="opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => void loadSavedSample()}>Saved seed-7 replay (Both)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => fileRef.current?.click()}>Open replay file…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" onClick={resetSetup}>
             <RotateCcw />
             Reset
@@ -391,7 +437,7 @@ export function App() {
               <div className="flex items-center justify-between border-b border-border px-3 py-2">
                 <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Setup</h2>
                 <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(false)} aria-label="Collapse sidebar">
-                  <Wrench />
+                  <PanelLeftClose />
                 </Button>
               </div>
               <div className="space-y-3 p-3">
@@ -497,8 +543,8 @@ export function App() {
                   </div>
                 </ScrollArea>
               </div>
-              <div className="border-t border-border p-3">
-                <h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Legend</h3>
+              <div className="shrink-0 border-t border-border px-3 py-2">
+                <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">Legend</h3>
                 <Legend />
               </div>
             </>
@@ -535,27 +581,50 @@ export function App() {
               </div>
             </div>
           ) : null}
-          {finished && log ? (
-            <div className="absolute right-3 bottom-[88px] z-20 w-64 rounded-md border border-border bg-card p-3 text-sm">
-              <p className="font-medium">Mission complete</p>
-              {(["bdtr", "star"] as RunKey[]).map((key) => {
-                const run = log.runs[key];
-                if (!run) return null;
-                return (
-                  <p key={key} className="mt-1 font-mono text-xs tabular-nums">
-                    {run.algorithm}: {((run.metrics.completionRate ?? 0) * 100).toFixed(1)}% · misses{" "}
-                    {run.metrics.nDeadlineMiss ?? 0} · reassignments {run.demoCounts?.reassignments ?? 0}
-                  </p>
-                );
-              })}
+          {finished && log && !summaryHidden ? (
+            <div className="absolute right-3 bottom-[88px] z-20 w-72 rounded-md border border-border bg-card p-3 text-sm">
+              <div className="flex items-center justify-between">
+                <p className="font-medium">Mission complete</p>
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => setSummaryHidden(true)}
+                >
+                  Hide
+                </button>
+              </div>
+              <table className="mt-2 w-full font-mono text-xs tabular-nums">
+                <thead>
+                  <tr className="text-left text-muted-foreground">
+                    <th className="font-normal"></th>
+                    {showBdtr && log.runs.bdtr ? <th className="text-right font-normal">BDTR</th> : null}
+                    {showStar && log.runs.star ? <th className="text-right font-normal">STAR</th> : null}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      ["Completed", (run: RunLog) => ((run.metrics.completionRate ?? 0) * 100).toFixed(1) + "%"],
+                      ["Deadline missed", (run: RunLog) => String(run.metrics.nDeadlineMiss ?? 0)],
+                      ["Reassignments", (run: RunLog) => String(run.demoCounts?.reassignments ?? 0)],
+                    ] as [string, (run: RunLog) => string][]
+                  ).map(([label, fmt]) => (
+                    <tr key={label}>
+                      <td className="py-0.5 font-sans text-muted-foreground">{label}</td>
+                      {showBdtr && log.runs.bdtr ? <td className="py-0.5 text-right">{fmt(log.runs.bdtr)}</td> : null}
+                      {showStar && log.runs.star ? <td className="py-0.5 text-right">{fmt(log.runs.star)}</td> : null}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
               {both && log.runs.bdtr && log.runs.star ? (
-                <p className="mt-1 font-mono text-xs tabular-nums text-primary">
+                <p className="mt-2 border-t border-border pt-2 font-mono text-xs tabular-nums text-primary">
                   STAR − BDTR completion{" "}
                   {(
                     ((log.runs.star.metrics.completionRate ?? 0) - (log.runs.bdtr.metrics.completionRate ?? 0)) *
                     100
-                  ).toFixed(1)}
-                  %
+                  ).toFixed(1)}{" "}
+                  pts
                 </p>
               ) : null}
             </div>
@@ -563,12 +632,12 @@ export function App() {
           <div className={`grid min-h-0 flex-1 ${both ? "grid-cols-2" : "grid-cols-1"}`}>
             <MissionCanvas
               scenario={playbackScenario}
-              run={log ? log.runs.bdtr || log.runs.star || null : null}
+              run={singleRun}
               time={time}
               tool={tool}
               selected={selected}
               locked={presetOn || Boolean(log)}
-              label={log ? (log.runs.bdtr ? "BDTR" : "STAR") : "Setup"}
+              label={singleLabel}
               onGround={addOnGround}
               onSelect={(next) => {
                 setSelected(next);
@@ -642,38 +711,16 @@ export function App() {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <div className="relative min-w-0 flex-1">
-              <input
-                type="range"
-                min={0}
-                max={tEnd}
-                step={0.1}
-                value={time}
-                disabled={!log}
-                className="h-8 w-full accent-primary"
-                onChange={(event) => {
-                  setPlaying(false);
-                  setTime(Number(event.target.value));
-                }}
-              />
-              <div className="pointer-events-none absolute inset-x-0 top-1/2">
-                {marks.map((mark, index) => (
-                  <button
-                    key={`${mark.kind}-${mark.t}-${index}`}
-                    type="button"
-                    title={mark.title}
-                    className={`pointer-events-auto absolute h-3 w-1 -translate-x-1/2 ${
-                      mark.kind === "loss" ? "bg-rose-500" : "bg-amber-500"
-                    }`}
-                    style={{ left: `${(mark.t / tEnd) * 100}%` }}
-                    onClick={() => {
-                      setPlaying(false);
-                      setTime(mark.t);
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
+            <Timeline
+              time={time}
+              tEnd={tEnd}
+              marks={marks}
+              disabled={!log}
+              onSeek={(next) => {
+                setPlaying(false);
+                setTime(next);
+              }}
+            />
             <div className="w-[132px] text-right font-mono text-sm tabular-nums">
               {time.toFixed(1)} / {tEnd.toFixed(1)} s
             </div>
@@ -684,8 +731,8 @@ export function App() {
           <div className="border-b border-border p-3">
             <h2 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Live counters</h2>
             <Counters
-              bdtr={log?.runs.bdtr}
-              star={log?.runs.star}
+              bdtr={showBdtr ? log?.runs.bdtr : undefined}
+              star={showStar ? log?.runs.star : undefined}
               bdtrCounts={
                 log?.runs.bdtr
                   ? liveCounts(log.runs.bdtr, time, finished)

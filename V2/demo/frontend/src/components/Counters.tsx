@@ -201,7 +201,7 @@ export function Counters({
   return (
     <div className={`grid gap-2 ${both ? "grid-cols-2" : "grid-cols-1"}`}>
       {bdtr || !star ? (
-        <RunCard title="BDTR" counts={bdtr ? bdtrCounts : EMPTY} finished={finished} compare={both ? starCounts : undefined} />
+        <RunCard title="BDTR" counts={bdtr ? bdtrCounts : EMPTY} finished={finished} />
       ) : null}
       {star ? (
         <RunCard title="STAR" counts={starCounts} finished={finished} compare={both ? bdtrCounts : undefined} />
