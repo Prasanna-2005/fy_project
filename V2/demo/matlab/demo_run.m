@@ -65,6 +65,7 @@ runLog.metrics = metricsForJson(result.metrics);
 runLog.impossible = fc.isImpossible;
 runLog.frames = framesFromTrace(result.trace, cfg, result.tasks, fc.isImpossible);
 runLog.events = eventsFromResult(result, cfg, fc.isImpossible);
+runLog.demoCounts = demoCountsFromEvents(runLog.events);
 runLog.finalTasks = finalTaskSummary(result.tasks, fc.isImpossible);
 end
 
@@ -306,6 +307,28 @@ end
 function ev = makeEvent(t, type, task, uav, from, to, payload, reason, text, realloc)
 ev = struct('t', t, 'type', type, 'task', task, 'uav', uav, 'from', from, 'to', to, ...
     'payload', payload, 'reason', reason, 'text', text, 'realloc', logical(realloc));
+end
+
+function c = demoCountsFromEvents(events)
+% Split the existing reallocation events into demo display categories.
+c = struct('reassignments', 0, 'midMission', 0, 'recoveryAssign', 0, ...
+    'unassigned', 0, 'reallocEvents', 0);
+for e = 1:numel(events)
+    ev = events(e);
+    if ~ev.realloc
+        continue;
+    end
+    c.reallocEvents = c.reallocEvents + 1;
+    if strcmp(ev.reason, 'BDTR-MidwayRelease')
+        c.midMission = c.midMission + 1;
+    elseif strcmp(ev.type, 'reassigned') && ev.from > 0 && ev.to > 0 && ev.from ~= ev.to
+        c.reassignments = c.reassignments + 1;
+    elseif ev.from == 0 && ev.to > 0
+        c.recoveryAssign = c.recoveryAssign + 1;
+    elseif ev.from > 0 && ev.to == 0
+        c.unassigned = c.unassigned + 1;
+    end
+end
 end
 
 function m = metricsForJson(metrics)

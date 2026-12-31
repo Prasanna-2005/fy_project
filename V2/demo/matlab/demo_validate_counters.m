@@ -29,11 +29,27 @@ for key = {'bdtr', 'star'}
         end
     end
     nRealloc = 0;
+    nReassign = 0;
+    nMid = 0;
+    nRecovery = 0;
+    nUnassigned = 0;
     for e = 1:numel(runLog.events)
-        if runLog.events(e).realloc
-            nRealloc = nRealloc + 1;
+        ev = runLog.events(e);
+        if ~ev.realloc
+            continue;
+        end
+        nRealloc = nRealloc + 1;
+        if strcmp(ev.reason, 'BDTR-MidwayRelease')
+            nMid = nMid + 1;
+        elseif strcmp(ev.type, 'reassigned') && ev.from > 0 && ev.to > 0 && ev.from ~= ev.to
+            nReassign = nReassign + 1;
+        elseif ev.from == 0 && ev.to > 0
+            nRecovery = nRecovery + 1;
+        elseif ev.from > 0 && ev.to == 0
+            nUnassigned = nUnassigned + 1;
         end
     end
+    nSplit = nReassign + nMid + nRecovery + nUnassigned;
 
     m = runLog.metrics;
     checks = { ...
@@ -41,11 +57,18 @@ for key = {'bdtr', 'star'}
         'nDeadlineMiss', nMissed, m.nDeadlineMiss; ...
         'nImpossible', nImp, m.nImpossible; ...
         'nUnfinished', nUnfin, m.nUnfinished; ...
-        'reallocationCount', nRealloc, m.reallocationCount};
+        'reallocationCount', nRealloc, m.reallocationCount; ...
+        'splitSum', nSplit, m.reallocationCount; ...
+        'demoCounts.reassignments', runLog.demoCounts.reassignments, nReassign; ...
+        'demoCounts.midMission', runLog.demoCounts.midMission, nMid; ...
+        'demoCounts.recoveryAssign', runLog.demoCounts.recoveryAssign, nRecovery; ...
+        'demoCounts.unassigned', runLog.demoCounts.unassigned, nUnassigned};
 
-    fprintf('%s  completed=%d missed=%d impossible=%d unfinished=%d realloc=%d  completion=%.1f%%\n', ...
+    fprintf(['%s  completed=%d missed=%d impossible=%d unfinished=%d realloc=%d ' ...
+        'reassign=%d midway=%d recovery=%d unassigned=%d  completion=%.1f%%\n'], ...
         runLog.algorithm, m.nCompleted, m.nDeadlineMiss, m.nImpossible, ...
-        m.nUnfinished, m.reallocationCount, 100 * m.completionRate);
+        m.nUnfinished, m.reallocationCount, nReassign, nMid, nRecovery, nUnassigned, ...
+        100 * m.completionRate);
 
     for c = 1:size(checks, 1)
         if checks{c, 2} ~= checks{c, 3}

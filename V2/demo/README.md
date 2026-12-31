@@ -45,9 +45,9 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 3. **Method.** BDTR, STAR, or **Both** (split screen, same scenario, shared playback clock).
 4. **Playback.** Play/pause, speed 0.5x–8x, timeline scrubber, orbit/zoom. Hover a drone to see its queue, or a task to see its payload, deadline, and state. A drone flashes when it loses a payload. A short arrow appears when a task is reassigned.
 
-Live counters per method: completed, deadline missed, impossible, unfinished, reassignments. At the end of the horizon the completion percentage is shown. Those end values are the metrics MATLAB returned for that run (`nCompleted`, `nDeadlineMiss`, `nImpossible`, `nUnfinished`, `reallocationCount`, `completionRate`). The demo horizon is capped at 250 s. Impossible is a static feasibility bound: a task not marked impossible can still miss its deadline under contention.
+Live counters per method: completed, deadline missed, impossible, unfinished, reassignments, mid-mission assignments, recovery assignments, and unassigned. At the end of the horizon the completion percentage is shown. Completion values are the metrics MATLAB returned for that run (`nCompleted`, `nDeadlineMiss`, `nImpossible`, `nUnfinished`, `completionRate`). The demo horizon is capped at 250 s. Impossible is a static feasibility bound: a task not marked impossible can still miss its deadline under contention.
 
-`reallocationCount` is the existing MATLAB metric: it counts events whose trigger is `reactive` or `reactive-preempt`, including midway-release assignments.
+`reallocationCount` is the existing MATLAB metric: it counts events whose trigger is `reactive` or `reactive-preempt`, including midway-release assignments. The demo splits that same event set: **Reassignments** are `reassigned` events with `from>0`, `to>0`, and `from!=to`; **Mid-mission assignments** are `BDTR-MidwayRelease` events. Recovery assignments (`from=0`, `to>0`) and unassigned removals (`from>0`, `to=0`) are counted separately. Those categories add up to `reallocationCount`.
 
 ## Log JSON format
 
@@ -69,7 +69,7 @@ Live counters per method: completed, deadline missed, impossible, unfinished, re
     "initMode": "priority"
   },
   "runs": {
-    "bdtr": { "algorithm": "BDTR", "metrics": {}, "impossible": [false], "frames": [], "events": [], "finalTasks": [] },
+    "bdtr": { "algorithm": "BDTR", "metrics": {}, "impossible": [false], "frames": [], "events": [], "demoCounts": {}, "finalTasks": [] },
     "star": { "algorithm": "STAR", "metrics": {}, "impossible": [false], "frames": [], "events": [], "finalTasks": [] }
   }
 }

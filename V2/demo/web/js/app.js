@@ -525,7 +525,10 @@ function updateCounters(t) {
           <div>Deadline missed<b>${live.missed}</b></div>
           <div title="Static feasibility bound: may still miss its deadline under contention">Impossible<b>${live.impossible}</b></div>
           <div>Unfinished<b>${live.unfinished}</b></div>
-          <div>Reassignments<b>${live.realloc}</b></div>
+          <div>Reassignments<b>${live.reassignments}</b></div>
+          <div>Mid-mission assignments<b>${live.midMission}</b></div>
+          <div>Recovery assignments<b>${live.recoveryAssign}</b></div>
+          <div>Unassigned<b>${live.unassigned}</b></div>
         </div>
       </div>`);
     if (finished) {
@@ -543,13 +546,14 @@ function updateCounters(t) {
 }
 
 function liveCounts(run, t, finished) {
+  const split = splitReallocCounts(run, finished ? Number.POSITIVE_INFINITY : t);
   if (finished) {
     return {
       completed: run.metrics.nCompleted,
       missed: run.metrics.nDeadlineMiss,
       impossible: run.metrics.nImpossible,
       unfinished: run.metrics.nUnfinished ?? 0,
-      realloc: run.metrics.reallocationCount,
+      ...split,
     };
   }
   const frames = run.frames;
@@ -568,12 +572,23 @@ function liveCounts(run, t, finished) {
     else if (vis === "impossible") impossible += 1;
     else unfinished += 1;
   }
-  let realloc = 0;
+  return { completed, missed, impossible, unfinished, ...split };
+}
+
+function splitReallocCounts(run, t) {
+  let reassignments = 0;
+  let midMission = 0;
+  let recoveryAssign = 0;
+  let unassigned = 0;
   for (const ev of run.events) {
     if (ev.t > t) break;
-    if (ev.realloc) realloc += 1;
+    if (!ev.realloc) continue;
+    if (ev.reason === "BDTR-MidwayRelease") midMission += 1;
+    else if (ev.type === "reassigned" && ev.from > 0 && ev.to > 0 && ev.from !== ev.to) reassignments += 1;
+    else if ((ev.from || 0) === 0 && (ev.to || 0) > 0) recoveryAssign += 1;
+    else if ((ev.from || 0) > 0 && (ev.to || 0) === 0) unassigned += 1;
   }
-  return { completed, missed, impossible, unfinished, realloc };
+  return { reassignments, midMission, recoveryAssign, unassigned };
 }
 
 function updateFeed(t) {
@@ -601,11 +616,15 @@ function renderIdleCounters() {
       <div>Completed<b>0</b></div><div>Deadline missed<b>0</b></div>
       <div title="Static feasibility bound: may still miss its deadline under contention">Impossible<b>0</b></div>
       <div>Unfinished<b>0</b></div><div>Reassignments<b>0</b></div>
+      <div>Mid-mission assignments<b>0</b></div><div>Recovery assignments<b>0</b></div>
+      <div>Unassigned<b>0</b></div>
     </div></div>
     <div class="counter-card"><h3>STAR</h3><div class="nums">
       <div>Completed<b>0</b></div><div>Deadline missed<b>0</b></div>
       <div title="Static feasibility bound: may still miss its deadline under contention">Impossible<b>0</b></div>
       <div>Unfinished<b>0</b></div><div>Reassignments<b>0</b></div>
+      <div>Mid-mission assignments<b>0</b></div><div>Recovery assignments<b>0</b></div>
+      <div>Unassigned<b>0</b></div>
     </div></div>`;
 }
 
