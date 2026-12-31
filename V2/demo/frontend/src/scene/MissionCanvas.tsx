@@ -305,12 +305,47 @@ function SceneBody({
 
   // Vertical offsets (px) so UAV labels do not overlap when drones fly close together.
   const labelShift = useMemo(() => {
+    // Place labels in screen space (approx. projection for the default camera) and
+    // push a label upward until it clears every label already placed.
+    const W = 800;
+    const H = 600;
+    const cam = [50, 92, 107];
+    const tgt = [50, 0, 47];
+    const f = [tgt[0] - cam[0], tgt[1] - cam[1], tgt[2] - cam[2]];
+    const fl = Math.hypot(f[0], f[1], f[2]);
+    f[0] /= fl; f[1] /= fl; f[2] /= fl;
+    // right = normalize(cross(f, up))
+    let r = [-f[2], 0, f[0]];
+    const rl = Math.hypot(r[0], r[1], r[2]) || 1;
+    r = [r[0] / rl, r[1] / rl, r[2] / rl];
+    const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const tanHalf = Math.tan((42 * Math.PI) / 360);
+    const screen = poses.map((p) => {
+      const v = [p[0] - cam[0], p[2] + 2.6 - cam[1], p[1] - cam[2]];
+      const z = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
+      const x = v[0] * r[0] + v[1] * r[1] + v[2] * r[2];
+      const y = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+      const k = H / 2 / (Math.max(1, z) * tanHalf);
+      return { x: (x * k), y: -(y * k) };
+    });
+    void W;
     const shift = poses.map(() => 0);
+    const placed: { x: number; y: number }[] = [];
     for (let i = 0; i < poses.length; i += 1) {
-      for (let j = 0; j < i; j += 1) {
-        const d = Math.hypot(poses[i][0] - poses[j][0], poses[i][1] - poses[j][1]);
-        if (d < 7) shift[i] -= 16;
+      let guard = 0;
+      let moved = true;
+      while (moved && guard < 12) {
+        moved = false;
+        guard += 1;
+        for (const q of placed) {
+          const ly = screen[i].y - 14 + shift[i];
+          if (Math.abs(screen[i].x - q.x) < 46 && Math.abs(ly - q.y) < 17) {
+            shift[i] -= 17;
+            moved = true;
+          }
+        }
       }
+      placed.push({ x: screen[i].x, y: screen[i].y - 14 + shift[i] });
     }
     return shift;
   }, [poses]);

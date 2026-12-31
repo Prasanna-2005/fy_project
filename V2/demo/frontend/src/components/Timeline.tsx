@@ -36,7 +36,7 @@ export function Timeline({
       aria-valuemax={tEnd}
       aria-valuenow={Math.round(time * 10) / 10}
       tabIndex={disabled ? -1 : 0}
-      className={"relative flex h-8 min-w-0 flex-1 items-center " + (disabled ? "opacity-50" : "cursor-pointer")}
+      className={"relative flex h-8 min-w-0 flex-1 items-center outline-none " + (disabled ? "opacity-50" : "cursor-pointer")}
       onPointerDown={(event) => {
         if (disabled) return;
         event.currentTarget.setPointerCapture(event.pointerId);
