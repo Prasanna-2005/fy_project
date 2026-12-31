@@ -387,7 +387,9 @@ function SceneBody({
                     scenario.tasks[currentTask - 1].location[1],
                   ],
                 ]}
-                color="#3b82f6"
+                color="#60a5fa"
+                transparent
+                opacity={0.45}
                 dashed
                 dashSize={1.2}
                 gapSize={0.8}
@@ -440,13 +442,14 @@ function SceneBody({
           </group>
         );
       })}
-      {events.transfers
-        .filter((tr) => time - tr.t < 3)
+            {events.transfers
+        .filter((tr) => time - tr.t < 1.2)
         .map((tr, idx) => {
           const a = poses[tr.from - 1];
           const b = poses[tr.to - 1];
           if (!a || !b) return null;
-          const alpha = Math.min(1, (time - tr.t) / 3);
+          const alpha = Math.min(1, (time - tr.t) / 1.2);
+          const fade = Math.max(0, 1 - (time - tr.t) / 1.2);
           const mid: [number, number, number] = [
             lerp(a[0], b[0], alpha),
             lerp(a[2], b[2], alpha) + 4,
@@ -461,11 +464,13 @@ function SceneBody({
                   [b[0], b[2], b[1]],
                 ]}
                 color={palette.reassign}
-                lineWidth={1.5}
+                lineWidth={1}
+                transparent
+                opacity={0.45 * fade}
               />
               <mesh position={mid}>
                 <sphereGeometry args={[0.35, 10, 10]} />
-                <meshBasicMaterial color={palette.reassign} />
+                <meshBasicMaterial color={palette.reassign} transparent opacity={Math.max(0.25, fade)} />
               </mesh>
             </group>
           );
