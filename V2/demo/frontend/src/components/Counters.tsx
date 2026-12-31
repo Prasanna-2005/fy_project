@@ -90,10 +90,10 @@ function Metric({
   return (
     <div className="rounded-md border border-border px-2 py-1.5">
       <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-        <span className="whitespace-nowrap">{label}</span>
+        <span className="min-w-0 leading-tight">{label}</span>
         <HoverCard openDelay={80} closeDelay={80}>
           <HoverCardTrigger asChild>
-            <button type="button" className="text-muted-foreground" aria-label={`${label} explanation`} title={tip}>
+            <button type="button" className="shrink-0 text-muted-foreground" aria-label={`${label} explanation`} title={tip}>
               <Info className="size-3" />
             </button>
           </HoverCardTrigger>

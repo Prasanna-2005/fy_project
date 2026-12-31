@@ -20,6 +20,7 @@ void main() {
   vec3 base = vec3(0.030, 0.042, 0.058);
   vec3 grid = vec3(0.105, 0.135, 0.175);
   gl_FragColor = vec4(mix(base, grid, line * fade * 0.9), 1.0);
+  #include <colorspace_fragment>
 }
 `;
 

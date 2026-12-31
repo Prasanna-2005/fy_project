@@ -47,28 +47,31 @@ import { toast } from "sonner";
 import { MissionCanvas } from "@/scene/MissionCanvas";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
-const GUIDE_STEPS = [
-  {
-    t: 0,
-    title: "Same start",
-    text: "BDTR and STAR begin with the same assignment. STAR only changes recovery after a payload is lost.",
-  },
-  {
-    t: 48,
-    title: "First payload loss",
-    text: "UAV-2 loses Camera. Watch which tasks move, and whether they still have time to finish.",
-  },
-  {
-    t: 88,
-    title: "Second payload loss",
-    text: "UAV-3 loses Thermal. Compare how many rescued tasks each method can still complete.",
-  },
-  {
-    t: 250,
-    title: "Final outcome",
-    text: "The mission clock has stopped. Compare completed tasks and deadline misses.",
-  },
-];
+const MAX_GUIDE_LOSSES = 4;
+
+/** Walkthrough steps for the loaded replay: the start, each payload loss, and the end. */
+function guideStepsFor(log: MissionLog | null, tEnd: number) {
+  const run = log?.runs.star ?? log?.runs.bdtr;
+  const losses = (run?.events ?? []).filter((ev) => ev.type === "payload_lost").slice(0, MAX_GUIDE_LOSSES);
+  return [
+    {
+      t: 0,
+      title: "Same start",
+      text: "BDTR and STAR begin with the same assignment. They differ only in how they replan when a payload is lost.",
+    },
+    ...losses.map((ev, i) => ({
+      t: ev.t,
+      title: `Payload loss ${i + 1}`,
+      text: `UAV-${ev.uav} loses ${ev.payload}. Watch which tasks move, and whether they still have time to finish.`,
+    })),
+    {
+      t: tEnd,
+      title: "Final outcome",
+      text: "The mission clock has stopped. Compare completed tasks and deadline misses.",
+    },
+  ];
+}
+
 export function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const lastTs = useRef(0);
@@ -155,6 +158,8 @@ export function App() {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [playing, log, speed]);
+
+  const guideSteps = useMemo(() => guideStepsFor(log, tEnd), [log, tEnd]);
 
   const failCaps = useMemo(() => {
     const caps = new Set<string>();
@@ -286,6 +291,7 @@ export function App() {
       const data = (await response.json()) as MissionLog & { error?: string };
       if (!response.ok) throw new Error(data.error || "Mission simulation failed. See the server log for details.");
       setLog(normalizeLog(data));
+      setGuideStep(0);
       setTime(0);
       setPlaying(true);
       setSidebarOpen(false);
@@ -453,7 +459,7 @@ export function App() {
                 if (!log) void loadSavedSample(false);
                 else {
                   setPlaying(false);
-                  setTime(GUIDE_STEPS[0].t);
+                  setTime(0);
                 }
               }
             }}
@@ -783,9 +789,9 @@ export function App() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-medium">
-                    Step {guideStep + 1} of {GUIDE_STEPS.length}: {GUIDE_STEPS[guideStep].title}
+                    Step {guideStep + 1} of {guideSteps.length}: {guideSteps[guideStep]?.title}
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{GUIDE_STEPS[guideStep].text}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{guideSteps[guideStep]?.text}</p>
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -795,20 +801,20 @@ export function App() {
                       const next = Math.max(0, guideStep - 1);
                       setGuideStep(next);
                       setPlaying(false);
-                      setTime(GUIDE_STEPS[next].t);
+                      setTime(guideSteps[next].t);
                     }}
                   >
                     Previous
                   </Button>
                   <Button
                     onClick={() => {
-                      const next = Math.min(GUIDE_STEPS.length - 1, guideStep + 1);
+                      const next = Math.min(guideSteps.length - 1, guideStep + 1);
                       setGuideStep(next);
                       setPlaying(false);
-                      setTime(Math.min(tEnd, GUIDE_STEPS[next].t));
+                      setTime(Math.min(tEnd, guideSteps[next].t));
                     }}
                   >
-                    {guideStep === GUIDE_STEPS.length - 1 ? "Show result" : "Next"}
+                    {guideStep === guideSteps.length - 1 ? "Show result" : "Next"}
                   </Button>
                 </div>
               </div>
