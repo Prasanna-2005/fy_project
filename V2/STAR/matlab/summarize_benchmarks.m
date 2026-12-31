@@ -1,5 +1,6 @@
 function summarize_benchmarks()
-% SUMMARIZE_BENCHMARKS  Verify all 6 benchmark CSVs and compute summary tables & paired statistics.
+% SUMMARIZE_BENCHMARKS  Verify all 4 benchmark CSVs and compute BDTR vs STAR summary tables & paired statistics.
+%   STAR = BDTR initial allocation + STAR recovery (star-realloc).
 %   Reads only from V2/BDTR/results/, V2/STAR/results/, and V2/shared/config/.
 
 starDir = fileparts(mfilename('fullpath'));
@@ -11,10 +12,8 @@ bdtrAtkPath   = fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs
 bdtrMcPath    = fullfile(rootDir, 'BDTR', 'results', 'montecarlo', 'bdtr_mc_runs.csv');
 realAtkPath   = fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv');
 realMcPath    = fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_realloc_mc_runs.csv');
-fullAtkPath   = fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv');
-fullMcPath    = fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_realloc_mc_runs.csv');
 
-paths = {bdtrAtkPath, bdtrMcPath, realAtkPath, realMcPath, fullAtkPath, fullMcPath};
+paths = {bdtrAtkPath, bdtrMcPath, realAtkPath, realMcPath};
 for i = 1:numel(paths)
     assert(exist(paths{i}, 'file') == 2, 'Missing CSV: %s', paths{i});
 end
@@ -23,16 +22,14 @@ TbA = readtable(bdtrAtkPath, 'TextType', 'string');
 TbM = readtable(bdtrMcPath,  'TextType', 'string');
 TrA = readtable(realAtkPath, 'TextType', 'string');
 TrM = readtable(realMcPath,  'TextType', 'string');
-TfA = readtable(fullAtkPath, 'TextType', 'string');
-TfM = readtable(fullMcPath,  'TextType', 'string');
 
 fprintf('\n====================================================================================================\n');
 fprintf('  1. ROW-COUNT & INTEGRITY CHECK\n');
 fprintf('====================================================================================================\n');
 
-tables = {TbA, TbM, TrA, TrM, TfA, TfM};
-names  = {'BDTR-Attack', 'BDTR-MC', 'STAR-Realloc-Attack', 'STAR-Realloc-MC', 'STAR-Full-Attack', 'STAR-Full-MC'};
-expRows = [540, 600, 540, 600, 540, 600];
+tables = {TbA, TbM, TrA, TrM};
+names  = {'BDTR-Attack', 'BDTR-MC', 'STAR-Attack', 'STAR-MC'};
+expRows = [540, 600, 540, 600];
 
 for i = 1:numel(tables)
     T = tables{i};
@@ -43,100 +40,91 @@ for i = 1:numel(tables)
     consErr = max(abs(T.completionRate + T.failedRate + T.unfinishedRate - 1));
     assert(nanCnt == 0, 'Found %d NaNs in %s', nanCnt, names{i});
     assert(consErr < 1e-9, 'Outcome conservation failed in %s: %.3e', names{i}, consErr);
+
+    total = T.nCompleted + T.nImpossible + T.nDeadlineMiss + T.nUnfinished;
+    feasible = T.nCompleted + T.nDeadlineMiss + T.nUnfinished;
+    assert(all(total > 0) && max(abs(T.completionRate - T.nCompleted ./ total)) < 1e-9, ...
+        'Failure-cause counts are inconsistent in %s', names{i});
+    assert(all(feasible > 0) && max(abs(T.completionRateFeasible - T.nCompleted ./ feasible)) < 1e-9, ...
+        'Completion over feasible tasks is inconsistent in %s', names{i});
     fprintf('  %-20s | rows = %3d | cols = %2d | NaNs = %d | max outcome conservation err = %.2e\n', ...
         names{i}, height(T), width(T), nanCnt, consErr);
 end
 
 % Verify pairing
-assert(isequal(TbA.seed, TrA.seed) && isequal(TbA.seed, TfA.seed), 'Attack seed alignment mismatch');
-assert(isequal(TbM.seed, TrM.seed) && isequal(TbM.seed, TfM.seed), 'MC seed alignment mismatch');
-fprintf('  Pairing check: PASSED (Attack 540 & MC 600 identically ordered across all 3 methods)\n');
+pairCols = {'scenario', 'strategy_code', 'strength', 'seed', 'instance_seed', 'attack_seed', 'realised_slots'};
+for c = 1:numel(pairCols)
+    pc = pairCols{c};
+    assert(isequal(TbA.(pc), TrA.(pc)), 'Attack pairing mismatch in %s', pc);
+    assert(isequal(TbM.(pc), TrM.(pc)), 'MC pairing mismatch in %s', pc);
+end
+fprintf('  Pairing check: PASSED (Attack 540 & MC 600 identically ordered for BDTR and STAR)\n');
 
 % Verify BDTR baseline means
 for scCell = {'small', 'large'}
     sc = scCell{1};
     m = strcmpi(TbM.scenario, sc);
-    fprintf('  BDTR MC %-5s baseline check: comp = %.4f (%.6f), R_task = %.4f (%.6f), R_time = %.4f, CRI = %.4f\n', ...
-        sc, mean(TbM.completionRate(m)), mean(TbM.completionRate(m)), ...
-        mean(TbM.R_task(m)), mean(TbM.R_task(m)), ...
-        mean(TbM.R_time(m)), mean(TbM.CRI(m)));
+    fprintf('  BDTR MC %-5s baseline check: comp = %.4f, feasible comp = %.4f, impossible/run = %.2f, deadline misses/run = %.2f, CRI = %.4f\n', ...
+        sc, mean(TbM.completionRate(m)), mean(TbM.completionRateFeasible(m)), ...
+        mean(TbM.nImpossible(m)), mean(TbM.nDeadlineMiss(m)), mean(TbM.CRI(m)));
 end
 
 fprintf('\n====================================================================================================\n');
 fprintf('  2. ATTACK EXPERIMENT TABLE (30 paired seeds per cell)\n');
 fprintf('====================================================================================================\n');
+fprintf('  Feas%% = completion over feasible tasks. Impossible and deadline misses are totals over 30 runs.\n');
+fprintf('  W/T/L = paired runs where STAR completion is higher / equal / lower than BDTR.\n');
 
 scenarios = cfgExp.scenarios.names;
 stratCodes = {cfgExp.strategies.code};
 stratLabels = {cfgExp.strategies.label};
 strengths = cfgExp.attack.strengths;
 
-atkTables = {TbA, TrA, TfA};
-algoNames = {'BDTR', 'STAR-Realloc', 'STAR-Full'};
+atkTables = {TbA, TrA};
+algoNames = {'BDTR', 'STAR'};
 
 for si = 1:numel(scenarios)
     sc = scenarios{si};
     fprintf('\n  --- Scenario: %s ---\n', upper(sc));
-    fprintf('  %-8s | %-4s | %-23s | %-23s | %-23s | %-18s\n', ...
-        'Strategy', 'Str', 'BDTR (Comp%, CRI, Rt, Rtm)', 'Realloc (Comp%, CRI, Rt, Rtm)', ...
-        'Full (Comp%, CRI, Rt, Rtm)', 'dComp% / dCRI (F-B)');
-    fprintf('  %s\n', repmat('-', 1, 114));
+    fprintf('  %-8s | %-4s | %-17s | %-9s | %-17s | %-10s | %-11s | %-11s | %-15s\n', ...
+        'Strategy', 'Str', 'Comp% (BDTR/STAR)', 'dComp pp', 'Feas% (BDTR/STAR)', 'W/T/L', ...
+        'Imposs B/S', 'Missed B/S', 'CRI (BDTR/STAR)');
+    sep = repmat('-', 1, 126);
+    fprintf('  %s\n', sep);
 
+    criSeq = zeros(2, numel(strengths), numel(stratCodes));
     for ri = 1:numel(stratCodes)
-        criSeq = zeros(3, numel(strengths));
         for ci = 1:numel(strengths)
             mask = strcmpi(TbA.scenario, sc) & strcmpi(TbA.strategy_code, stratCodes{ri}) & ...
                    abs(TbA.strength - strengths(ci)) < 1e-9;
             assert(sum(mask) == 30, 'Expected 30 rows per cell.');
-
-            vals = zeros(3, 4); % [comp%, CRI, R_task, R_time]
-            for ai = 1:3
-                Ta = atkTables{ai};
-                vals(ai, 1) = mean(Ta.completionRate(mask)) * 100;
-                vals(ai, 2) = mean(Ta.CRI(mask));
-                vals(ai, 3) = mean(Ta.R_task(mask));
-                vals(ai, 4) = mean(Ta.R_time(mask));
-                criSeq(ai, ci) = vals(ai, 2);
+            printGroup(stratLabels{ri}, sprintf('%.2f', strengths(ci)), TbA(mask, :), TrA(mask, :));
+            for ai = 1:2
+                criSeq(ai, ci, ri) = mean(atkTables{ai}.CRI(mask));
             end
-            dCompR = vals(2,1) - vals(1,1);
-            dCriR  = vals(2,2) - vals(1,2);
-            dCompF = vals(3,1) - vals(1,1);
-            dCriF  = vals(3,2) - vals(1,2);
-
-            fprintf('  %-8s | %.2f | %5.2f%% %.4f %.3f %.3f | %5.2f%% %.4f %.3f %.3f | %5.2f%% %.4f %.3f %.3f | R:%+5.2f%%/%+.4f F:%+5.2f%%/%+.4f\n', ...
-                stratLabels{ri}, strengths(ci), ...
-                vals(1,1), vals(1,2), vals(1,3), vals(1,4), ...
-                vals(2,1), vals(2,2), vals(2,3), vals(2,4), ...
-                vals(3,1), vals(3,2), vals(3,3), vals(3,4), ...
-                dCompR, dCriR, dCompF, dCriF);
         end
-        for ai = 1:3
-            isMon = all(diff(criSeq(ai, :)) < 0);
-            if ~isMon
+        for ai = 1:2
+            if ~all(diff(criSeq(ai, :, ri)) < 0)
                 fprintf('    [NOTE] %s / %s / %s CRI sequence not strictly decreasing: [%.4f, %.4f, %.4f]\n', ...
-                    upper(sc), stratLabels{ri}, algoNames{ai}, criSeq(ai,1), criSeq(ai,2), criSeq(ai,3));
+                    upper(sc), stratLabels{ri}, algoNames{ai}, criSeq(ai,1,ri), criSeq(ai,2,ri), criSeq(ai,3,ri));
             end
         end
     end
+    fprintf('  %s\n', sep);
+    m = strcmpi(TbA.scenario, sc);
+    printGroup('All', '', TbA(m, :), TrA(m, :));
 
-    % Print overall monotonicity summary for this scenario
     fprintf('  Monotonicity (CRI vs strength [0.40, 0.55, 0.70]): ');
     allMon = true;
     for ri = 1:numel(stratCodes)
-        for ai = 1:3
-            seq = zeros(1, numel(strengths));
-            for ci = 1:numel(strengths)
-                mask = strcmpi(atkTables{ai}.scenario, sc) & strcmpi(atkTables{ai}.strategy_code, stratCodes{ri}) & ...
-                       abs(atkTables{ai}.strength - strengths(ci)) < 1e-9;
-                seq(ci) = mean(atkTables{ai}.CRI(mask));
-            end
-            if ~all(diff(seq) < 0)
+        for ai = 1:2
+            if ~all(diff(criSeq(ai, :, ri)) < 0)
                 allMon = false;
             end
         end
     end
     if allMon
-        fprintf('ALL 9 (strategy x method) sequences strictly decreasing.\n');
+        fprintf('ALL 6 (strategy x method) sequences strictly decreasing.\n');
     else
         fprintf('See [NOTE] lines above.\n');
     end
@@ -146,62 +134,85 @@ fprintf('\n=====================================================================
 fprintf('  3. MONTE CARLO TABLE (300 paired seeds per scenario, Random @ 0.55)\n');
 fprintf('====================================================================================================\n');
 
-mcTables = {TbM, TrM, TfM};
-mcMetrics = {'completionRate', 'CRI', 'R_task', 'R_time', 'meanPostCompTime', 'R_time_legacy', 'CRI_legacy'};
+mcTables = {TbM, TrM};
+mcMetrics = {'completionRate', 'completionRateFeasible', 'nImpossible', 'nDeadlineMiss', 'nUnfinished', ...
+    'CRI', 'meanPostCompTime', 'R_task', 'R_time', 'R_time_legacy', 'CRI_legacy'};
+secondaryMetrics = {'R_task', 'R_time', 'R_time_legacy', 'CRI_legacy'};
 
 for si = 1:numel(scenarios)
     sc = scenarios{si};
     fprintf('\n  --- Scenario: %s (n = 300) ---\n', upper(sc));
-    fprintf('  %-18s | %-21s | %-21s | %-21s\n', 'Metric', 'BDTR (mean +- SD)', 'STAR-Realloc (mean +- SD)', 'STAR-Full (mean +- SD)');
-    fprintf('  %s\n', repmat('-', 1, 90));
+    fprintf('  %-22s | %-21s | %-21s\n', 'Metric', 'BDTR (mean +- SD)', 'STAR (mean +- SD)');
+    fprintf('  %s\n', repmat('-', 1, 74));
 
-    masks = cell(1, 3);
-    for ai = 1:3
+    masks = cell(1, 2);
+    for ai = 1:2
         masks{ai} = strcmpi(mcTables{ai}.scenario, sc);
         assert(sum(masks{ai}) == 300, 'Expected 300 MC rows.');
     end
 
     for mi = 1:numel(mcMetrics)
         mn = mcMetrics{mi};
-        vals = zeros(3, 2);
-        for ai = 1:3
+        if strcmp(mn, secondaryMetrics{1})
+            fprintf('  -- Secondary metrics --\n');
+        end
+        vals = zeros(2, 2);
+        for ai = 1:2
             v = mcTables{ai}.(mn)(masks{ai});
             vals(ai, 1) = mean(v);
             vals(ai, 2) = std(v);
         end
-        if strcmp(mn, 'meanPostCompTime')
-            fprintf('  %-18s | %8.2f +- %7.2f   | %8.2f +- %7.2f   | %8.2f +- %7.2f\n', ...
-                mn, vals(1,1), vals(1,2), vals(2,1), vals(2,2), vals(3,1), vals(3,2));
+        if strcmp(mn, 'meanPostCompTime') || startsWith(mn, 'n')
+            fprintf('  %-22s | %8.2f +- %7.2f   | %8.2f +- %7.2f\n', ...
+                mn, vals(1,1), vals(1,2), vals(2,1), vals(2,2));
         else
-            fprintf('  %-18s | %8.4f +- %7.4f   | %8.4f +- %7.4f   | %8.4f +- %7.4f\n', ...
-                mn, vals(1,1), vals(1,2), vals(2,1), vals(2,2), vals(3,1), vals(3,2));
+            fprintf('  %-22s | %8.4f +- %7.4f   | %8.4f +- %7.4f\n', ...
+                mn, vals(1,1), vals(1,2), vals(2,1), vals(2,2));
         end
     end
+    fprintf('  %-22s | BDTR: impossible %d, deadline miss %d, unfinished %d\n', ...
+        'Total failure causes', sum(TbM.nImpossible(masks{1})), sum(TbM.nDeadlineMiss(masks{1})), sum(TbM.nUnfinished(masks{1})));
+    fprintf('  %-22s | STAR: impossible %d, deadline miss %d, unfinished %d\n', '', ...
+        sum(TrM.nImpossible(masks{2})), sum(TrM.nDeadlineMiss(masks{2})), sum(TrM.nUnfinished(masks{2})));
 
     % STAR-only diagnostics & solver runtime
     for mnCell = {'screened_count', 'displaced_count'}
         mn = mnCell{1};
         vR = TrM.(mn)(masks{2});
-        vF = TfM.(mn)(masks{3});
-        fprintf('  %-18s | %19s   | %8.2f +- %7.2f   | %8.2f +- %7.2f\n', ...
-            mn, 'N/A', mean(vR), std(vR), mean(vF), std(vF));
+        fprintf('  %-22s | %19s   | %8.2f +- %7.2f\n', mn, 'N/A', mean(vR), std(vR));
     end
-    fprintf('  %-18s | %19s   | med=%6.2f  p95=%6.2f | med=%6.2f  p95=%6.2f\n', ...
-        'solver_ms_median', 'N/A', ...
-        median(TrM.solver_ms_median(masks{2})), calcPrctile(TrM.solver_ms_median(masks{2}), 95), ...
-        median(TfM.solver_ms_median(masks{3})), calcPrctile(TfM.solver_ms_median(masks{3}), 95));
-    fprintf('  %-18s | %19s   | med=%6.2f  p95=%6.2f | med=%6.2f  p95=%6.2f\n', ...
-        'solver_ms_p95', 'N/A', ...
-        median(TrM.solver_ms_p95(masks{2})), calcPrctile(TrM.solver_ms_p95(masks{2}), 95), ...
-        median(TfM.solver_ms_p95(masks{3})), calcPrctile(TfM.solver_ms_p95(masks{3}), 95));
+    for mnCell = {'solver_ms_median', 'solver_ms_p95'}
+        mn = mnCell{1};
+        vR = TrM.(mn)(masks{2});
+        fprintf('  %-22s | %19s   | med=%6.2f  p95=%6.2f\n', mn, 'N/A', median(vR), calcPrctile(vR, 95));
+    end
+end
+
+fprintf('\n====================================================================================================\n');
+fprintf('  4. STAR SOLVER TIME BY EXPERIMENT (ms)\n');
+fprintf('====================================================================================================\n');
+fprintf('  %-8s | %-5s | %-20s | %-17s\n', 'Experiment', 'Scen', 'Median of run medians', 'Median of run p95');
+fprintf('  %s\n', repmat('-', 1, 62));
+expTables = {TrA, TrM};
+expNames = {'Attack', 'MC'};
+for ei = 1:2
+    for si = 1:numel(scenarios)
+        sc = scenarios{si};
+        T = expTables{ei};
+        m = strcmpi(T.scenario, sc);
+        fprintf('  %-8s | %-5s | %20.2f | %17.2f\n', expNames{ei}, upper(sc), ...
+            median(T.solver_ms_median(m)), median(T.solver_ms_p95(m)));
+    end
 end
 
 fprintf('\n  --- Paired Statistical Tests vs. BDTR (300 seeds; 2,000-resample Bootstrap 95%% CI, Holm-adjusted Wilcoxon) ---\n');
+fprintf('  Differences are STAR - BDTR. Wins mean STAR is better (lower values for nImpossible and nDeadlineMiss).\n');
 rng(20261129, 'twister');
-primMetrics = {'completionRate', 'CRI', 'R_task', 'R_time'};
-compPairs = {{'STAR-Realloc', TrM}, {'STAR-Full', TfM}};
+primMetrics = {'completionRate', 'completionRateFeasible', 'nImpossible', 'nDeadlineMiss', ...
+    'CRI', 'R_task', 'R_time'};
+lowerBetter = {'nImpossible', 'nDeadlineMiss'};
+compPairs = {{'STAR', TrM}};
 
-% Collect all 16 tests to apply Holm-Bonferroni adjustment cleanly
 nTests = numel(scenarios) * numel(compPairs) * numel(primMetrics);
 rec = struct('sc', {}, 'algo', {}, 'metric', {}, 'meanDiff', {}, 'ciLo', {}, 'ciHi', {}, ...
     'pRaw', {}, 'pHolm', {}, 'wins', {}, 'ties', {}, 'losses', {});
@@ -235,14 +246,18 @@ for si = 1:numel(scenarios)
             rec(idx).ciHi = calcPrctile(bootMeans, 97.5);
 
             rec(idx).pRaw = wilcoxonSignedRank(d);
-            rec(idx).wins   = sum(d > 1e-12);
+            better = d;
+            if any(strcmp(mn, lowerBetter))
+                better = -d;
+            end
+            rec(idx).wins   = sum(better > 1e-12);
             rec(idx).ties   = sum(abs(d) <= 1e-12);
-            rec(idx).losses = sum(d < -1e-12);
+            rec(idx).losses = sum(better < -1e-12);
         end
     end
 end
 
-% Holm-Bonferroni correction across the 16 primary comparisons
+% Holm-Bonferroni correction across all paired comparisons
 [~, ord] = sort([rec.pRaw]);
 adj = zeros(1, nTests);
 runningMax = 0;
@@ -257,15 +272,27 @@ for k = 1:nTests
     rec(k).pHolm = adj(k);
 end
 
-fprintf('  %-5s | %-12s | %-14s | %-9s | %-21s | %-10s | %-10s | %-13s\n', ...
+fprintf('  %-5s | %-12s | %-22s | %-9s | %-21s | %-10s | %-10s | %-13s\n', ...
     'Scen', 'Comparison', 'Metric', 'Mean Diff', '95% Bootstrap CI', 'p (raw)', 'p (Holm)', 'W / T / L');
-fprintf('  %s\n', repmat('-', 1, 110));
+fprintf('  %s\n', repmat('-', 1, 118));
 for k = 1:nTests
     r = rec(k);
-    fprintf('  %-5s | %-12s | %-14s | %+9.4f | [%+8.4f, %+8.4f] | %.3e | %.3e | %3d / %2d / %3d\n', ...
+    fprintf('  %-5s | %-12s | %-22s | %+9.4f | [%+8.4f, %+8.4f] | %.3e | %.3e | %3d / %2d / %3d\n', ...
         r.sc, r.algo, r.metric, r.meanDiff, r.ciLo, r.ciHi, r.pRaw, r.pHolm, r.wins, r.ties, r.losses);
 end
 fprintf('\n');
+end
+
+function printGroup(label, strength, B, S)
+d = S.completionRate - B.completionRate;
+wlt = sprintf('%d/%d/%d', sum(d > 1e-12), sum(abs(d) <= 1e-12), sum(d < -1e-12));
+comp = sprintf('%6.2f / %6.2f', 100 * mean(B.completionRate), 100 * mean(S.completionRate));
+feas = sprintf('%6.2f / %6.2f', 100 * mean(B.completionRateFeasible), 100 * mean(S.completionRateFeasible));
+imp = sprintf('%d/%d', sum(B.nImpossible), sum(S.nImpossible));
+mis = sprintf('%d/%d', sum(B.nDeadlineMiss), sum(S.nDeadlineMiss));
+cri = sprintf('%.4f / %.4f', mean(B.CRI), mean(S.CRI));
+fprintf('  %-8s | %-4s | %-17s | %+9.2f | %-17s | %-10s | %-11s | %-11s | %-15s\n', ...
+    label, strength, comp, 100 * mean(d), feas, wlt, imp, mis, cri);
 end
 
 function p = wilcoxonSignedRank(d)
