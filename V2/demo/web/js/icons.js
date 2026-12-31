@@ -51,3 +51,34 @@ export function taskIconSvg(state) {
   if (state === "impossible") return impossibleSvg();
   return diamondSvg();
 }
+
+export function payloadSvg() {
+  return `<svg ${SVG_ATTR} class="icon-payload">
+    <rect x="5" y="7" width="14" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M9 7 V5.5 h6 V7" fill="none" stroke="currentColor" stroke-width="1.7"/>
+  </svg>`;
+}
+
+export function reassignSvg() {
+  return `<svg ${SVG_ATTR} class="icon-reassign">
+    <path d="M4 12 H16 M13 8 L17 12 L13 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+export function releaseSvg() {
+  return `<svg ${SVG_ATTR} class="icon-release">
+    <circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M12 8.2 V12.2 L15 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </svg>`;
+}
+
+export function eventIconSvg(kind) {
+  if (kind === "drone") return quadcopterSvg();
+  if (kind === "payload_lost") return payloadSvg();
+  if (kind === "completed") return checkSvg();
+  if (kind === "reassigned") return reassignSvg();
+  if (kind === "released") return releaseSvg();
+  if (kind === "deadline_missed") return crossSvg();
+  if (kind === "impossible") return impossibleSvg();
+  return diamondSvg();
+}

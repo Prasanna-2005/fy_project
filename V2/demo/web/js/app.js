@@ -1,5 +1,6 @@
 import { DemoScene } from "./scene.js";
 import { buildPreset, emptyScenario, CAPABILITIES } from "./preset.js";
+import { eventIconSvg, quadcopterSvg } from "./icons.js";
 
 const state = {
   scenario: emptyScenario(),
@@ -13,6 +14,8 @@ const state = {
   lastTs: 0,
   method: "both",
   backend: "matlab-batch",
+  feedKeys: new Set(),
+  feedDirty: true,
 };
 
 const canvasA = document.getElementById("canvasA");
@@ -129,6 +132,12 @@ function bindUi() {
     state.time = Number(els.timeSlider.value);
     state.playing = false;
     drawPlayback();
+  });
+  document.querySelectorAll("#feedFilters input").forEach((box) => {
+    box.addEventListener("change", () => {
+      state.feedDirty = true;
+      if (state.log) updateFeed(state.time);
+    });
   });
 
   canvasA.addEventListener("click", (ev) => onCanvasClick(ev, sceneA));
@@ -437,7 +446,11 @@ function enterPlayback() {
   state.time = 0;
   state.playing = true;
   state.lastTs = 0;
+  state.feedDirty = true;
   els.statusLine.textContent = "Replaying mission";
+  document.querySelectorAll(".feed-method").forEach((el) => {
+    el.classList.toggle("hidden", !both);
+  });
   drawPlayback();
 }
 
@@ -449,6 +462,7 @@ function exitPlayback() {
   els.timeSlider.disabled = true;
   els.completionBox.classList.add("hidden");
   els.eventFeed.innerHTML = "";
+  state.feedKeys = new Set();
   const marks = document.getElementById("timeMarks");
   if (marks) marks.replaceChildren();
 }
@@ -601,23 +615,107 @@ function splitReallocCounts(run, t) {
   return { reassignments, midMission, recoveryAssign, unassigned };
 }
 
+function eventCategory(ev) {
+  if (ev.type === "released" && (ev.reason === "BDTR-MidwayRelease" || ev.t > 0)) return "midway";
+  if (ev.type === "started") return "assigned";
+  return ev.type;
+}
+
+function feedFilters() {
+  const cats = new Set(
+    [...document.querySelectorAll("#feedFilters input[data-feed-cat]:checked")].map((n) =>
+      n.getAttribute("data-feed-cat"),
+    ),
+  );
+  const methods = new Set(
+    [...document.querySelectorAll("#feedFilters input[data-feed-method]:checked")].map((n) =>
+      n.getAttribute("data-feed-method"),
+    ),
+  );
+  return { cats, methods };
+}
+
+function eventUav(ev) {
+  if (ev.uav > 0) return ev.uav;
+  if (ev.to > 0) return ev.to;
+  if (ev.from > 0) return ev.from;
+  return 0;
+}
+
+function eventMessage(ev) {
+  if (ev.type === "payload_lost") return `lost ${ev.payload || "payload"}`;
+  if (ev.type === "released") return `T${ev.task} released`;
+  if (ev.type === "assigned") return `T${ev.task} assigned`;
+  if (ev.type === "started") return `T${ev.task} started`;
+  if (ev.type === "reassigned") {
+    if (ev.from > 0 && ev.to > 0) return `T${ev.task} UAV-${ev.from} → UAV-${ev.to}`;
+    if (ev.to > 0) return `T${ev.task} assigned`;
+    return `T${ev.task} unassigned`;
+  }
+  if (ev.type === "completed") return `T${ev.task} completed`;
+  if (ev.type === "deadline_missed") return `T${ev.task} missed deadline`;
+  if (ev.type === "impossible") return `T${ev.task} impossible`;
+  return ev.type;
+}
+
+function feedKey(method, ev, idx) {
+  return `${method}|${ev.t}|${ev.type}|${ev.task}|${ev.uav}|${ev.from}|${ev.to}|${idx}`;
+}
+
 function updateFeed(t) {
-  const items = [];
   const both = Boolean(state.log.runs.bdtr && state.log.runs.star);
+  const { cats, methods } = feedFilters();
+  if (state.feedDirty) {
+    els.eventFeed.innerHTML = "";
+    state.feedKeys = new Set();
+    state.feedDirty = false;
+  }
+  [...els.eventFeed.children].forEach((li) => {
+    if (Number(li.dataset.t) > t) {
+      state.feedKeys.delete(li.dataset.key);
+      li.remove();
+    }
+  });
+  const pending = [];
   for (const key of ["bdtr", "star"]) {
     const run = state.log.runs[key];
-    if (!run) continue;
-    for (const ev of run.events) {
-      if (ev.t > t) break;
-      if (["payload_lost", "reassigned", "completed", "deadline_missed", "impossible"].includes(ev.type)) {
-        const prefix = both ? `${run.algorithm}: ` : "";
-        items.push({ t: ev.t, html: `<li>${prefix}${ev.text}</li>` });
-      }
-    }
+    if (!run || (both && !methods.has(key))) continue;
+    run.events.forEach((ev, idx) => {
+      if (ev.t > t) return;
+      const cat = eventCategory(ev);
+      if (!cats.has(cat) && !(cat === "started" && cats.has("assigned"))) return;
+      if (ev.type === "started" && !cats.has("assigned")) return;
+      const id = feedKey(key, ev, idx);
+      if (state.feedKeys.has(id)) return;
+      pending.push({ key, run, ev, idx, id, cat });
+    });
   }
-  items.sort((a, b) => a.t - b.t);
-  els.eventFeed.innerHTML = items.slice(-40).map((x) => x.html).join("");
-  els.eventFeed.scrollTop = els.eventFeed.scrollHeight;
+  pending.sort((a, b) => a.ev.t - b.ev.t || a.key.localeCompare(b.key));
+  for (const item of pending) {
+    const li = document.createElement("li");
+    const uav = eventUav(item.ev);
+    const method = both ? `<span class="feed-method-tag">${item.run.algorithm}</span>` : "";
+    const drone = uav
+      ? `<span class="feed-uav">${quadcopterSvg()} UAV-${uav}</span>`
+      : `<span class="feed-uav muted">Mission</span>`;
+    li.className = `feed-item cat-${item.cat}`;
+    li.dataset.t = String(item.ev.t);
+    li.dataset.key = item.id;
+    li.innerHTML =
+      `<span class="feed-time">${item.ev.t.toFixed(1)}s</span>` +
+      `<span class="feed-badge">${eventIconSvg(item.ev.type === "started" ? "assigned" : item.cat === "midway" ? "released" : item.ev.type)}</span>` +
+      drone +
+      method +
+      `<span class="feed-msg">${eventMessage(item.ev)}</span>`;
+    li.addEventListener("click", () => {
+      state.time = item.ev.t;
+      state.playing = false;
+      drawPlayback();
+    });
+    els.eventFeed.appendChild(li);
+    state.feedKeys.add(item.id);
+  }
+  if (pending.length) els.eventFeed.scrollTop = els.eventFeed.scrollHeight;
 }
 
 function renderIdleCounters() {

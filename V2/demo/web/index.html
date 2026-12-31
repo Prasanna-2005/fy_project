@@ -128,6 +128,18 @@
       <div id="completionBox" class="completion hidden"></div>
 
       <h2>Event feed</h2>
+      <div id="feedFilters" class="feed-filters">
+        <label><input type="checkbox" data-feed-cat="payload_lost" checked /> Loss</label>
+        <label><input type="checkbox" data-feed-cat="completed" checked /> Done</label>
+        <label><input type="checkbox" data-feed-cat="reassigned" checked /> Reassign</label>
+        <label><input type="checkbox" data-feed-cat="midway" checked /> Midway</label>
+        <label><input type="checkbox" data-feed-cat="released" checked /> Release</label>
+        <label><input type="checkbox" data-feed-cat="assigned" checked /> Assign</label>
+        <label><input type="checkbox" data-feed-cat="deadline_missed" checked /> Miss</label>
+        <label><input type="checkbox" data-feed-cat="impossible" checked /> Impossible</label>
+        <label class="feed-method"><input type="checkbox" data-feed-method="bdtr" checked /> BDTR</label>
+        <label class="feed-method"><input type="checkbox" data-feed-method="star" checked /> STAR</label>
+      </div>
       <ol id="eventFeed" class="event-feed"></ol>
       <p id="statusLine" class="muted">Ready. Build a scenario or turn on the demo preset.</p>
     </aside>

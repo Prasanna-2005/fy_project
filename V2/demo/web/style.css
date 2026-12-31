@@ -385,8 +385,50 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 13px;
 }
 
-.event-feed { padding-left: 18px; margin: 0; max-height: none; overflow: auto; font-size: 12px; }
-.event-feed li { margin-bottom: 6px; color: #d5deea; }
+.feed-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.feed-filters label { display: flex; align-items: center; gap: 4px; }
+.event-feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  font-size: 12px;
+}
+.feed-item {
+  display: grid;
+  grid-template-columns: 48px 18px minmax(72px, auto) 1fr;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 4px;
+  border-bottom: 1px solid #243140;
+  cursor: pointer;
+  color: #d5deea;
+}
+.feed-item:hover { background: #1b2430; }
+.feed-time {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: #c5d0dc;
+}
+.feed-badge, .feed-uav { display: inline-flex; align-items: center; gap: 4px; }
+.feed-badge svg, .feed-uav svg { width: 14px; height: 14px; }
+.feed-method-tag { color: #93a1b3; font-size: 11px; }
+.feed-msg { min-width: 0; }
+.feed-item.cat-payload_lost { color: #f0a0a0; }
+.feed-item.cat-completed { color: #7dcea0; }
+.feed-item.cat-reassigned { color: #e0c15a; }
+.feed-item.cat-midway { color: #67e0f0; }
+.feed-item.cat-deadline_missed { color: #f0a0b0; }
+.feed-item.cat-impossible { color: #d2c4f0; }
+.feed-item.cat-released, .feed-item.cat-assigned, .feed-item.cat-started { color: #b7c3d1; }
 
 @media (max-width: 1180px) {
   .layout { grid-template-columns: 280px minmax(0, 1fr) 260px; }
