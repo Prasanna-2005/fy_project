@@ -4,7 +4,8 @@ Robustness studies (all separate from the main results):
 
 - [Deadline-first start](../../studies/deadline_first_start/README.md): both methods with a deadline-first starting allocation.
 - [Paper attack strengths](../../studies/paper_attack_strengths/README.md): the BDTR paper's 20/30/40% strengths.
-- [Paper metrics](../../studies/paper_metrics/README.md): the BDTR paper's Eqs. 1–7 as printed.
+- [Do-nothing reference](../../studies/do_nothing_reference/README.md): the same cases with no reallocation.
+- [Own metrics](../../studies/own_metrics/README.md): this project's own secondary scores.
 - [Harmless failures](../../studies/trigger_control/README.md): how much of STAR's gain is replanning rather than recovery.
 - [Held-out seeds](../../studies/heldout_seeds/README.md): 100 seeds not used in development.
 
@@ -17,7 +18,7 @@ Robustness studies (all separate from the main results):
 - Timeline primitives live inside `star_plan.m` (`refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast`, `evalIntraFast`).
 - `V2/shared/metrics/classify_failures.m` — Shared BDTR and STAR classification of impossible tasks, deadline misses and unfinished tasks.
 - `V2/STAR/matlab/move_fleet_step.m`, `stretched_exec.m`, `overload_params.m` — Identical copies from `V2/BDTR/matlab/`.
-- `V2/STAR/matlab/compute_paper_metrics.m` — Project metrics (see [Metric names](#metric-names)): `R_task`, `R_time`, `CRI`, `R_time_legacy`, `CRI_legacy`, `meanPostCompTime`, `throughputRecovery`, `nAtRisk`, `nSalvaged`, `T_recover`, `deltaT`. The legacy metrics use queue-based recovery. `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
+- `V2/STAR/matlab/compute_paper_metrics.m` — This project's older scores, still called by `sim.m`; the runners replace them (see [Metrics](#metrics)). `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
 - `V2/STAR/matlab/run_star_attack.m` — 540 Attack runs, runs STAR (BDTR init + STAR recovery) only.
 - `V2/STAR/matlab/run_star_mc.m` — 600 Monte Carlo runs.
 - `V2/STAR/matlab/verify_star.m` — Unit verification, shared-initialization tests & smoke tests. Test 1 uses `star_plan('__test_handles__')` to check the planner's actual `refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast` and `evalIntraFast` against an independent brute-force timeline oracle.
@@ -63,37 +64,32 @@ In each 1 s tick, the deadline check (`t >= deadline` fails the task) runs befor
 
 ## 5. CSV Schema
 
-The main STAR results contain the same 35 columns as the BDTR results, followed by 5 STAR-specific columns:
+The main STAR results contain the same 36 columns as the BDTR results, followed by 5 STAR-specific columns:
 `solver_ms_median`, `solver_ms_p95`, `screened_count`, `displaced_count`, `mode`.
 
-The 35 shared columns, in order, are:
+The 36 shared columns, in order, are:
 
 ```
-algorithm,scenario,experiment,strategy_label,strategy_code,strength,realised_slots,run_index,seed,instance_seed,attack_seed,timing_window_min_s,timing_window_max_s,feasibilityRate,completionRate,failedRate,unfinishedRate,reallocationCount,preemptionCount,meanCompletionTime,R_task,R_time,CRI,throughputRecovery,meanPostCompTime,R_time_legacy,CRI_legacy,overloadExecSteps,overloadUavSteps,overloadActivations,nCompleted,nImpossible,nDeadlineMiss,nUnfinished,completionRateFeasible
+algorithm,scenario,experiment,strategy_label,strategy_code,strength,realised_slots,run_index,seed,instance_seed,attack_seed,timing_window_min_s,timing_window_max_s,feasibilityRate,completionRate,failedRate,unfinishedRate,reallocationCount,preemptionCount,meanCompletionTime,R_task,R_time,CRI,T_recover,T_recover_w5,T_recover_w20,nSalvaged,thetaMeanPostFail,overloadExecSteps,overloadUavSteps,overloadActivations,nCompleted,nImpossible,nDeadlineMiss,nUnfinished,completionRateFeasible
 ```
 
 `timing_window_min_s` and `timing_window_max_s` record the absolute attack window in seconds (67.5 and 270). Failure causes are recorded in `nImpossible`, `nDeadlineMiss`, and `nUnfinished`. Both algorithms use `V2/shared/metrics/classify_failures.m`. An impossible task (`nImpossible`) is determined only from the scenario data: no drone that initially carries the required payload can fly directly to the task and finish it on or after its release, before its deadline, before that drone loses the payload, and by the end of the mission. The count is identical for BDTR and STAR on the same scenario. The remaining tasks that fail at their deadline are deadline misses (`nDeadlineMiss`), and the remaining tasks still open at the horizon are unfinished (`nUnfinished`). `completionRateFeasible = nCompleted / (total - nImpossible)`. Raw completion (`completionRate`) remains the main metric.
 
 "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the required payload could finish the task if it had nothing else to do, flying straight from its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are excluded, so the feasible denominator is as large as possible. Feasible completion therefore means completion over tasks that were not provably impossible, not completion over truly achievable tasks. This definition is identical for both algorithms, and raw completion remains the headline metric.
 
-Ablation results append a `variant` column and do not include the three overload-logging columns. New runs also append the four clearer metric names below.
+Ablation results append a `variant` column and do not include the three overload-logging columns.
 
-### Metric names
+### Metrics
 
-`R_task`, `R_time` and `CRI` in the CSVs are this project's own measures, not the paper's Eqs. 5–7. Plots and summaries use the clearer names below. New CSVs contain both columns; older CSVs contain only the old one. `add_metric_aliases.m` in `V2/shared/metrics/` defines the names.
-
-| Old column | Clearer name | What it measures |
-|---|---|---|
-| `R_task` | `priorityCompletionScore` | Priority-weighted completion, plus a small bonus for salvaged tasks |
-| `R_time` | `completionTimeScore` | How early tasks finish after the first failure; unfinished tasks count as the mission end |
-| `CRI` | `completionTimelinessScore` | 50/50 average of the two scores above |
-| `throughputRecovery` | `salvageFraction` | Share of at-risk tasks that were still completed |
-
-The paper's own metrics are in the [paper metrics study](../../studies/paper_metrics/README.md).
+- **Headline:** completion rate (`completionRate`) and deadline misses (`nDeadlineMiss`).
+- **Resilience:** `R_task`, `R_time` and `CRI` are the BDTR paper's Eqs. 5, 6 and 7. Definitions, the choices the paper leaves open, and why `R_task` can exceed 1: [metrics README](../../shared/metrics/README.md).
+- `T_recover` is the recovery time in Eq. 6. `T_recover_w5` and `T_recover_w20` use a 5 s and 20 s steady window instead of 10 s. `nSalvaged` is the number of tasks that lost their payload and were still completed. `thetaMeanPostFail` is the mean fleet throughput after the first failure.
+- The runners record every UAV's queue length in each 1 s tick, which Eq. 6 needs, so no second run is required. `*_queue_lengths.mat` next to each CSV holds `queueLen`, with one ticks × UAVs matrix per CSV row.
+- `sim.m` still returns this project's older scores under the names `R_task`, `R_time` and `CRI`. The runners replace them with the paper's values (`official_metrics.m`) before saving. The older scores are only in the [own metrics study](../../studies/own_metrics/README.md).
 
 ### Ablation statistics
 
-`summarize_ablations.m` compares each variant with full STAR on the attack runs at 55% and 70%. The six cases with the same seed share the same tasks, so they are averaged first and the tests use 30 seed values. Wilcoxon signed-rank tests, Holm-corrected over all 8 tests. Output: `star_ablation_summary_wilcoxon.csv`. The older `star_ablation_summary.csv` used a sign test on 180 rows and is kept only for reference.
+`summarize_ablations.m` compares each variant with full STAR on the attack runs at 55% and 70%. The six cases with the same seed share the same tasks, so they are averaged first and the tests use 30 seed values. Wilcoxon signed-rank tests, Holm-corrected over all 8 tests. Output: `star_ablation_summary_wilcoxon.csv`.
 
 | Removed component | Small, pp [95% CI] | Holm p | Large, pp [95% CI] | Holm p |
 |---|---:|---:|---:|---:|

@@ -1,6 +1,12 @@
 # Attack strengths used in the BDTR paper (20%, 30%, 40%)
 
-The main experiments use 40%, 55% and 70% payload loss. The BDTR paper uses 20%, 30% and 40%. This study adds the paper's strengths with the same tasks, start, attack window and 30 paired seeds. The main results are not changed.
+The main experiments use 40%, 55% and 70% payload loss. The BDTR paper uses 20%, 30% and 40%. This study is the only place where the paper's strengths are used. It has the same tasks, start, attack window and 30 paired seeds as the main attack experiment.
+
+## Why the main results use stronger attacks
+
+Our simulator adds three things that the paper's experiments do not describe: travel time, tasks released during the mission, and hard deadlines. We use stronger attacks to stress-test both methods in this setting. Both methods always face exactly the same attacks.
+
+The choice does not create STAR's advantage. At the paper's own strengths STAR also completes more tasks in every case, by 8.8 to 19.5 percentage points. In five of the six scenario and attack combinations STAR's margin is smallest at 70%, so the strongest attacks do not favour STAR.
 
 The setting is `cfg.paperAttack` in `V2/shared/config/experiment_config.m`. Only this study reads it.
 
@@ -35,7 +41,7 @@ Completion in %, mean over 30 seeds. The 95% CI is for the paired difference STA
 
 ## Files and rerun
 
-`runs_<method>_<scenario>.csv` holds one row per run. `none` is a do-nothing reference and `nofail` is BDTR with no failures. The files also contain the exact paper metrics (see [paper_metrics](../paper_metrics/README.md)).
+`runs_<method>_<scenario>.csv` holds one row per run. `none` is a do-nothing reference and `nofail` is BDTR with no failures. `R_task`, `R_time` and `CRI` are the paper's Eqs. 5–7 (see the [metrics README](../../shared/metrics/README.md)).
 
 ```matlab
 cd('V2/studies/paper_attack_strengths'); run_paper_attack_study
