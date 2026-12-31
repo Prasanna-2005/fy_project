@@ -34,6 +34,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { clamp, liveCounts, normalizeLog, round1, scenarioFromLog } from "@/lib/log";
 import { buildPreset, CAPABILITIES, emptyScenario, T_END } from "@/lib/preset";
 import type { Method, MissionLog, RunKey, Scenario, Selection, Tool } from "@/lib/types";
+import { toast } from "sonner";
+
 import { MissionCanvas } from "@/scene/MissionCanvas";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -71,6 +73,28 @@ export function App() {
       })
       .catch(() => setStatus("Mission server unavailable. Open the demo using its start script."));
   }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (!log) return;
+      if (event.code === "Space") {
+        event.preventDefault();
+        setPlaying((value) => !value);
+      } else if (event.key === "ArrowLeft") {
+        setPlaying(false);
+        setTime((value) => Math.max(0, value - 5));
+      } else if (event.key === "ArrowRight") {
+        setPlaying(false);
+        setTime((value) => Math.min(tEnd, value + 5));
+      } else if (event.key >= "1" && event.key <= "5") {
+        setSpeed(SPEEDS[Number(event.key) - 1]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [log, tEnd]);
 
   useEffect(() => {
     let frame = 0;
@@ -198,7 +222,9 @@ export function App() {
 
   async function runSimulation() {
     if (!scenario.uavs.length || !scenario.tasks.length) {
-      setStatus("Add at least one drone and one task, or turn on the demo preset.");
+      const message = "Add at least one drone and one task, or turn on the demo preset.";
+      setStatus(message);
+      toast.error(message);
       return;
     }
     setRunning(true);
@@ -222,7 +248,9 @@ export function App() {
       setPlaying(true);
       setStatus("Replaying mission");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(message);
+      toast.error(message);
     } finally {
       setRunning(false);
     }
@@ -239,7 +267,9 @@ export function App() {
       setPlaying(true);
       setStatus("Replaying saved mission");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(message);
+      toast.error(message);
     }
   }
 
@@ -487,7 +517,49 @@ export function App() {
           )}
         </motion.aside>
 
-        <section className="flex min-w-[240px] flex-1 flex-col">
+        <section className="relative flex min-w-[240px] flex-1 flex-col">
+          {!log && !scenario.uavs.length && !scenario.tasks.length ? (
+            <div className="pointer-events-none absolute inset-x-0 top-16 z-20 mx-auto w-[min(420px,90%)] rounded-md border border-border bg-card p-4 text-sm">
+              <p className="font-medium">Set up a mission</p>
+              <p className="mt-1 text-muted-foreground">
+                Add drones and tasks on the map, turn on the demo preset, or load a saved replay.
+              </p>
+            </div>
+          ) : null}
+          {running ? (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-background/80">
+              <div className="w-64 space-y-2 rounded-md border border-border bg-card p-4">
+                <div className="h-3 w-40 animate-pulse rounded-sm bg-muted" />
+                <div className="h-3 w-52 animate-pulse rounded-sm bg-muted" />
+                <p className="text-sm">Running mission simulation…</p>
+              </div>
+            </div>
+          ) : null}
+          {finished && log ? (
+            <div className="absolute right-3 bottom-[88px] z-20 w-64 rounded-md border border-border bg-card p-3 text-sm">
+              <p className="font-medium">Mission complete</p>
+              {(["bdtr", "star"] as RunKey[]).map((key) => {
+                const run = log.runs[key];
+                if (!run) return null;
+                return (
+                  <p key={key} className="mt-1 font-mono text-xs tabular-nums">
+                    {run.algorithm}: {((run.metrics.completionRate ?? 0) * 100).toFixed(1)}% · misses{" "}
+                    {run.metrics.nDeadlineMiss ?? 0} · reassignments {run.demoCounts?.reassignments ?? 0}
+                  </p>
+                );
+              })}
+              {both && log.runs.bdtr && log.runs.star ? (
+                <p className="mt-1 font-mono text-xs tabular-nums text-primary">
+                  STAR − BDTR completion{" "}
+                  {(
+                    ((log.runs.star.metrics.completionRate ?? 0) - (log.runs.bdtr.metrics.completionRate ?? 0)) *
+                    100
+                  ).toFixed(1)}
+                  %
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className={`grid min-h-0 flex-1 ${both ? "grid-cols-2" : "grid-cols-1"}`}>
             <MissionCanvas
               scenario={playbackScenario}
