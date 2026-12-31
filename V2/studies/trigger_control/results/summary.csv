@@ -1,0 +1,13 @@
+scenario,contrast,first_pct,second_pct,n,diff,ci_low,ci_high,cohen_dz,rank_biserial,wins,ties,losses,p_wilcoxon,p_holm
+small,"STAR - BDTR, harmless failures",95.4083,79.9667,300,15.4417,15.0413,15.8421,4.38174,1,300,0,0,4.08745e-51,4.90494e-50
+small,"STAR - BDTR, real failures",81.2375,68.2417,300,12.9958,12.5176,13.474,3.08776,0.999911,299,0,1,4.84691e-51,5.3316e-50
+small,BDTR: real - harmless failures,68.2417,79.9667,300,-11.725,-12.3592,-11.0908,-2.10048,-0.999186,2,3,295,1.92541e-50,9.62706e-50
+small,STAR: real - harmless failures,81.2375,95.4083,300,-14.1708,-14.9901,-13.3516,-1.96531,-1,0,0,300,5.54461e-51,5.3316e-50
+small,STAR with real failures - mission without failures,81.2375,80.0375,300,1.2,0.360643,2.03936,0.162436,0.235943,160,20,120,0.000606748,0.000606748
+small,Difference in failure cost (positive = STAR loses less),,,300,-2.44583,-2.96376,-1.9279,-0.536544,-0.576695,84,33,183,2.50056e-16,7.50167e-16
+large,"STAR - BDTR, harmless failures",98.4889,81.6167,300,16.8722,16.5226,17.2219,5.4825,1,300,0,0,4.96156e-51,5.3316e-50
+large,"STAR - BDTR, real failures",88.7361,70.9944,300,17.7417,17.2833,18.2,4.39766,1,300,0,0,5.3413e-51,5.3316e-50
+large,BDTR: real - harmless failures,70.9944,81.6167,300,-10.6222,-11.0665,-10.1779,-2.71621,-1,0,0,300,5.35431e-51,5.3316e-50
+large,STAR: real - harmless failures,88.7361,98.4889,300,-9.75278,-10.3345,-9.17106,-1.90486,-1,0,1,299,8.10991e-51,5.3316e-50
+large,STAR with real failures - mission without failures,88.7361,81.7139,300,7.02222,6.45272,7.59172,1.40097,0.939352,268,6,26,2.48118e-44,9.92473e-44
+large,Difference in failure cost (positive = STAR loses less),,,300,0.869444,0.391514,1.34738,0.206693,0.261637,171,15,114,0.000124834,0.000249668
