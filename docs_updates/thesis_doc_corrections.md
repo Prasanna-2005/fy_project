@@ -49,7 +49,7 @@ If you want to mention our own scores (priority-weighted completion, completion-
 > | Failure times | About 15, 25, 35 and 45 s | Random within 67.5–270 s | Failures happen while tasks are active |
 > | Attack strength | 20%, 30%, 40% | 40%, 55%, 70% in the main results; 20%, 30%, 40% in a separate study | Our simulator adds travel, staggered releases and hard deadlines; stronger attacks stress-test both methods. STAR also wins at the paper's strengths (item 12) |
 > | Metrics | Eqs. 5–7 | Completion and deadline misses first; Eqs. 5–7 for resilience | Eqs. 5–7 do not include deadlines or travel |
-> | Baselines | RRAM and SROM | BDTR only | RRAM and SROM are not implemented here |
+> | Baselines | RRAM and SROM | BDTR and a deadline-aware greedy rule | RRAM and SROM are not implemented here |
 >
 > Because of these differences, our BDTR results should not be compared directly with the numbers in the paper.
 
@@ -122,7 +122,7 @@ Eq. 9 is correct. The receiving drone's overload grows by 1 if it is already at 
 
 > 5. Design seeds: components A1, A2 and A6 were removed after ablations on attack seeds 1–30, so the attack results are partly in-sample. On 100 seeds not used in development (2001–2100), the margins were +12.84 pp (Small) and +17.51 pp (Large), close to the main results.
 > 6. Parameters: we have no record of how μ, τ̄ and λ_m were chosen, and no sensitivity study.
-> 7. Baselines: STAR is compared only with BDTR, which ignores deadlines. A deadline-aware baseline is needed to show how much of the gain comes from STAR's specific design.
+> 7. Baselines: a simple whole-fleet greedy rule completes slightly more tasks than STAR (item 13), so STAR's extra steps are not shown to be needed in this setup.
 
 ### 12. New results: the paper's attack strengths
 
@@ -138,3 +138,24 @@ Eq. 9 is correct. The receiving drone's overload grows by 1 if it is already at 
 > | Large Direct | 78.44 / 94.58 | 74.75 / 87.67 | 68.53 / 78.58 |
 >
 > Completion in %, 30 paired seeds. All differences are significant (Wilcoxon, Holm-corrected over 27 cells, p = 4.4e-5). In Small, 20% and 30% both mean two lost payload slots, so they are one condition.
+
+### 13. New results: deadline-aware greedy baseline (changes the main claim)
+
+Add this section to the results:
+
+> We added a baseline that uses deadlines in the simplest way. After a failure, it takes tasks by earliest deadline and inserts each one where it adds the least time without making an on-time task late. One version re-inserts only the affected tasks; the other re-inserts every waiting task in the fleet, the same scope as STAR.
+>
+> | Completion, % | BDTR | Greedy (affected) | Greedy (whole fleet) | STAR | STAR − Greedy (whole fleet), pp [95% CI] |
+> |---|---:|---:|---:|---:|---:|
+> | Monte Carlo Small | 68.24 | 72.67 | 82.62 | 81.24 | −1.38 [−1.73, −1.03] |
+> | Monte Carlo Large | 70.99 | 77.73 | 89.82 | 88.74 | −1.09 [−1.35, −0.83] |
+> | Attack Small | 65.02 | 68.56 | 77.29 | 75.94 | −1.36 [−1.80, −0.91] |
+> | Attack Large | 67.36 | 72.36 | 83.10 | 82.40 | −0.70 [−0.99, −0.41] |
+>
+> STAR clearly beats BDTR and the affected-only greedy rule. The whole-fleet greedy rule completes slightly more tasks than STAR (all four differences are significant after Holm correction) and plans faster.
+
+Change the main claim in the abstract, Section 1 and Section 10 of the STAR document. Remove any statement that STAR's insertion cost, relocation chains or refinement cause the improvement over BDTR. Use:
+
+> After a payload failure, replanning the whole fleet's queues with deadlines completes 11 to 19 percentage points more tasks than BDTR, which reassigns tasks without using deadlines. Repairing only the affected tasks gives about a third of this gain. A simple earliest-deadline greedy rule is enough to reach it; STAR's extra steps did not improve on it in our tests.
+
+The ablation results (item 7) are still correct, but they compare STAR with reduced versions of itself. They do not show that those parts are needed compared with a simpler method.

@@ -1,11 +1,12 @@
-# Payload-failure recovery for UAV fleets: BDTR and STAR
+# Payload-failure recovery for UAV fleets: BDTR, greedy and STAR
 
-When a UAV payload fails, some of its tasks must move to other UAVs. This folder compares two methods:
+When a UAV payload fails, some of its tasks must move to other UAVs. This folder compares three methods:
 
 - **BDTR:** the method of Zeng et al. (the baseline). It does not use deadlines when it moves tasks.
+- **Greedy:** a simple deadline-aware baseline. It re-inserts tasks by earliest deadline, either only the affected tasks or the whole fleet's.
 - **STAR:** this project's method. It replans the whole fleet's queues with deadlines and travel in mind.
 
-Both start from the same task assignment and use the same missions, failures and physics.
+All start from the same task assignment and use the same missions, failures and physics.
 
 ## Main setup
 
@@ -33,6 +34,17 @@ The paper's strengths are tested only in the [paper attack strengths study](stud
 
 Completion and deadline misses are the headline metrics. `R_task`, `R_time` and `CRI` are the BDTR paper's Eqs. 5–7. STAR is slightly worse than BDTR on `R_time` in Large. `R_task` can be above 1; the [metrics README](shared/metrics/README.md) explains why, and gives all definitions and tests.
 
+### Against a deadline-aware baseline
+
+| Completion, % | BDTR | Greedy (affected) | Greedy (whole fleet) | STAR |
+|---|---:|---:|---:|---:|
+| Monte Carlo Small | 68.24 | 72.67 | 82.62 | 81.24 |
+| Monte Carlo Large | 70.99 | 77.73 | 89.82 | 88.74 |
+| Attack Small | 65.02 | 68.56 | 77.29 | 75.94 |
+| Attack Large | 67.36 | 72.36 | 83.10 | 82.40 |
+
+STAR clearly beats BDTR and the affected-only greedy. It does **not** beat the whole-fleet greedy, which is about 1 pp better and plans faster. The gain comes from replanning the whole fleet with deadlines, not from STAR's extra steps. Details: [greedy README](GREEDY/README.md).
+
 ## Studies
 
 Each study is separate from the main results.
@@ -43,12 +55,14 @@ Each study is separate from the main results.
 | [Held-out seeds](studies/heldout_seeds/README.md) | Do the results hold on seeds not used in development? |
 | [Harmless failures](studies/trigger_control/README.md) | How much of STAR's gain is replanning rather than recovery? |
 | [Deadline-first start](studies/deadline_first_start/README.md) | Does the starting assignment matter? |
+| [Periodic replanning](studies/periodic_replanning/README.md) | Does replanning on a timer help? |
 | [Do-nothing reference](studies/do_nothing_reference/README.md) | How much does each method gain over not reacting? |
 | [Own metrics](studies/own_metrics/README.md) | What do this project's own secondary scores show? |
 
 ## Where things are
 
 - `BDTR/matlab`, `STAR/matlab`: the methods and their runners ([BDTR README](BDTR/matlab/README.md), [STAR README](STAR/matlab/README.md)). Results and plots are in `BDTR/` and `STAR/`.
+- `GREEDY/`: the greedy baseline, its results and plots.
 - `shared/`: setup, mission generator, saved missions, metrics and plotting.
 - `comparison_plots/`, `comparison_tables/`: BDTR and STAR side by side.
 - `demo/`: the interactive demo.
