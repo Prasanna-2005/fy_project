@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 
+import { Counters } from "@/components/Counters";
 import { DroneMark } from "@/components/DroneMark";
 import { Legend } from "@/components/Legend";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ import {
   scenarioFromLog,
 } from "@/lib/log";
 import { buildPreset, CAPABILITIES, emptyScenario, T_END } from "@/lib/preset";
-import type { LiveCounts, Method, MissionEvent, MissionLog, RunKey, Scenario, Selection, Tool } from "@/lib/types";
+import type { Method, MissionEvent, MissionLog, RunKey, Scenario, Selection, Tool } from "@/lib/types";
 import { MissionCanvas } from "@/scene/MissionCanvas";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -54,17 +55,6 @@ const FEED_CATS = [
   "deadline_missed",
   "impossible",
 ] as const;
-
-const EMPTY_COUNTS: LiveCounts = {
-  completed: 0,
-  missed: 0,
-  impossible: 0,
-  unfinished: 0,
-  reassignments: 0,
-  midMission: 0,
-  recoveryAssign: 0,
-  unassigned: 0,
-};
 
 export function App() {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -646,33 +636,24 @@ export function App() {
           </div>
         </section>
 
-        <aside className="flex w-[260px] shrink-0 flex-col border-l border-border bg-sidebar xl:w-[300px]">
+        <aside className={`flex shrink-0 flex-col border-l border-border bg-sidebar ${both || !log ? "w-[440px]" : "w-[280px]"}`}>
           <div className="border-b border-border p-3">
             <h2 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Live counters</h2>
-            <div className={`grid gap-2 ${both || !log ? "grid-cols-2" : "grid-cols-1"}`}>
-              {(["bdtr", "star"] as RunKey[]).map((key) => {
-                const run = log?.runs[key];
-                if (log && !run) return null;
-                const counts = run ? liveCounts(run, time, finished) : EMPTY_COUNTS;
-                return (
-                  <div key={key} className="rounded-md border border-border p-2">
-                    <div className="mb-1 text-xs font-medium">{key === "bdtr" ? "BDTR" : "STAR"}</div>
-                    <Counter label="Completed" value={counts.completed} />
-                    <Counter label="Deadline missed" value={counts.missed} />
-                    <Counter
-                      label="Impossible"
-                      value={counts.impossible}
-                      title="Static feasibility bound: may still miss its deadline under contention"
-                    />
-                    <Counter label={finished ? "Unfinished" : "Open"} value={counts.unfinished} />
-                    <Counter label="Reassignments" value={counts.reassignments} />
-                    <Counter label="Mid-mission" value={counts.midMission} />
-                    <Counter label="Recovery" value={counts.recoveryAssign} />
-                    <Counter label="Unassigned" value={counts.unassigned} />
-                  </div>
-                );
-              })}
-            </div>
+            <Counters
+              bdtr={log?.runs.bdtr}
+              star={log?.runs.star}
+              bdtrCounts={
+                log?.runs.bdtr
+                  ? liveCounts(log.runs.bdtr, time, finished)
+                  : { completed: 0, missed: 0, impossible: 0, unfinished: 0, reassignments: 0, midMission: 0, recoveryAssign: 0, unassigned: 0 }
+              }
+              starCounts={
+                log?.runs.star
+                  ? liveCounts(log.runs.star, time, finished)
+                  : { completed: 0, missed: 0, impossible: 0, unfinished: 0, reassignments: 0, midMission: 0, recoveryAssign: 0, unassigned: 0 }
+              }
+              finished={finished}
+            />
             {finished && log ? (
               <p className="mt-2 font-mono text-xs tabular-nums text-muted-foreground">
                 {(["bdtr", "star"] as RunKey[])
@@ -753,15 +734,6 @@ export function App() {
           </div>
         </aside>
       </div>
-    </div>
-  );
-}
-
-function Counter({ label, value, title }: { label: string; value: number; title?: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-2 text-[11px]" title={title}>
-      <span className="whitespace-nowrap text-muted-foreground">{label}</span>
-      <span className="font-mono tabular-nums">{value}</span>
     </div>
   );
 }
