@@ -7,31 +7,28 @@ The sims are unchanged unless `cfg.logTrace = true`. Logging is off by default. 
 ## What you need
 
 - MATLAB R2026a (`C:\Program Files\MATLAB\R2026a\bin\matlab.exe`, or set `MATLAB_EXE`)
-- Python 3.12+ with Flask
+- [uv](https://docs.astral.sh/uv/) to create the private Python 3.12 environment
 - A browser with WebGL
 
-### MATLAB Engine (optional, faster)
+Do **not** install demo packages into the global Python. MATLAB R2026a Engine supports Python 3.9–3.13, so the demo uses its own 3.12 venv at `V2/demo/.venv`.
 
-The preferred backend is MATLAB Engine for Python, kept warm in one session. MATLAB R2026a supports Engine on Python 3.9–3.13. This machine currently has Python 3.14, so `pip install matlabengine` cannot install the R2026a engine.
-
-If you later use a supported Python:
-
-```powershell
-python -m pip install matlabengine==26.1.1
-```
-
-The server tries the Engine first and falls back to `matlab -batch` when the Engine is missing. Batch mode shows a **MATLAB is computing…** spinner; the first start of MATLAB is the slow part.
-
-## Install and start
+## Install
 
 From the repository root:
 
 ```powershell
-python -m pip install -r V2\demo\server\requirements.txt
-python V2\demo\server\app.py
+uv venv --managed-python --python 3.12 V2/demo/.venv
+uv pip install --python V2/demo/.venv/Scripts/python.exe -r V2/demo/server/requirements.txt
+uv pip install --python V2/demo/.venv/Scripts/python.exe "C:\Program Files\MATLAB\R2026a\extern\engines\python"
 ```
 
-Or:
+If the local Engine folder cannot be installed, use the pinned package:
+
+```powershell
+uv pip install --python V2/demo/.venv/Scripts/python.exe matlabengine==26.1.1
+```
+
+## Start
 
 ```powershell
 powershell -File V2\demo\start.ps1
@@ -39,7 +36,7 @@ powershell -File V2\demo\start.ps1
 
 Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 
-One command starts the page, the `/run` bridge, and MATLAB (Engine if available, otherwise batch).
+`start.ps1` runs only `V2/demo/.venv`. If that environment is missing, it prints the setup commands and stops. The server keeps one MATLAB Engine session warm. If the Engine errors or times out on a request, that request falls back to `matlab -batch`. Set `DEMO_FORCE_BATCH=1` to skip the Engine.
 
 ## How to use
 
@@ -121,6 +118,7 @@ This runs Monte Carlo Small/Large seed 1001 and Attack Small/Large seed 1 (Rando
 
 ## Limitations
 
-- Python 3.14 cannot load the R2026a MATLAB Engine, so this setup uses `matlab -batch` unless a supported Python is installed.
+- The demo must be started with `V2/demo/.venv` (Python 3.12). Global Python 3.14 cannot load the R2026a MATLAB Engine.
+- If the Engine is unavailable, each run starts `matlab -batch`, which is slower.
 - The browser never re-simulates; if MATLAB fails, there is no animation.
 - Impossible-task colouring uses the shared data-only classifier, which is an optimistic bound (see the BDTR/STAR READMEs).

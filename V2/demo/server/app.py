@@ -2,8 +2,8 @@
 Local bridge for the BDTR / STAR 3D demo.
 
 Serves the web UI, accepts a scenario POST, runs MATLAB, and returns the log.
-MATLAB Engine for Python is used when it is installed for this interpreter;
-otherwise each run calls ``matlab -batch``.
+MATLAB Engine for Python is kept warm when it is available. If the Engine
+errors or times out on a request, that request falls back to ``matlab -batch``.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ DEFAULT_MATLAB = Path(r"C:\Program Files\MATLAB\R2026a\bin\matlab.exe")
 HOST = "127.0.0.1"
 PORT = 8765
 MATLAB_TIMEOUT_SEC = 300
+ENGINE_TIMEOUT_SEC = 300
 
 app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="")
 
@@ -49,9 +50,47 @@ def matlab_executable() -> Path:
     return DEFAULT_MATLAB
 
 
+def matlab_root() -> Path:
+    """Return the MATLAB install root inferred from the executable path."""
+    exe = matlab_executable()
+    # .../R2026a/bin/matlab.exe -> .../R2026a
+    return exe.parent.parent
+
+
+def prepare_matlab_dll_path() -> None:
+    """Put MATLAB runtime folders on PATH so the Engine can load its DLLs."""
+    root = matlab_root()
+    extras = [
+        root / "bin" / "win64",
+        root / "bin",
+        root / "extern" / "bin" / "win64",
+    ]
+    current = os.environ.get("PATH", "")
+    prefix = os.pathsep.join(str(path) for path in extras if path.is_dir())
+    if prefix:
+        os.environ["PATH"] = prefix + os.pathsep + current
+    if hasattr(os, "add_dll_directory"):
+        for path in extras:
+            if path.is_dir():
+                os.add_dll_directory(str(path))
+
+
+def force_batch_mode() -> bool:
+    """Return True when DEMO_FORCE_BATCH is set to a truthy value."""
+    return os.environ.get("DEMO_FORCE_BATCH", "").strip().lower() in {"1", "true", "yes"}
+
+
 def try_start_engine() -> None:
     """Start a warm MATLAB Engine session when the package is available."""
     global _engine, _engine_error, _backend_name
+    if force_batch_mode():
+        _engine = None
+        _engine_error = "DEMO_FORCE_BATCH is set; using matlab -batch."
+        _backend_name = "matlab-batch"
+        LOGGER.warning(_engine_error)
+        return
+
+    prepare_matlab_dll_path()
     try:
         import matlab.engine  # type: ignore[import-not-found]
     except Exception as exc:  # noqa: BLE001
@@ -79,11 +118,25 @@ def try_start_engine() -> None:
 
 
 def run_with_engine(scenario_path: Path, method: str, out_path: Path) -> None:
-    """Run demo_run_cli inside the warm MATLAB Engine session."""
+    """Run demo_run_cli inside the warm MATLAB Engine session, with a timeout."""
     if _engine is None:
         raise RuntimeError("MATLAB Engine is not running.")
     with _engine_lock:
-        _engine.demo_run_cli(str(scenario_path), method, str(out_path), nargout=0)
+        future = _engine.demo_run_cli(
+            str(scenario_path),
+            method,
+            str(out_path),
+            nargout=0,
+            background=True,
+        )
+        try:
+            future.result(timeout=ENGINE_TIMEOUT_SEC)
+        except Exception:
+            try:
+                future.cancel()
+            except Exception:  # noqa: BLE001
+                LOGGER.exception("Failed to cancel the MATLAB Engine call")
+            raise
 
 
 def run_with_batch(scenario_path: Path, method: str, out_path: Path) -> None:
@@ -122,9 +175,17 @@ def run_matlab(scenario: dict[str, Any], method: str) -> dict[str, Any]:
     out_path = work / "log.json"
     scenario_path.write_text(json.dumps(scenario, indent=2), encoding="utf-8")
 
-    if _engine is not None:
-        run_with_engine(scenario_path, method, out_path)
-    else:
+    used_engine = False
+    if _engine is not None and not force_batch_mode():
+        try:
+            run_with_engine(scenario_path, method, out_path)
+            used_engine = True
+        except Exception:  # noqa: BLE001
+            LOGGER.exception("MATLAB Engine failed mid-run; falling back to matlab -batch")
+            if out_path.exists():
+                out_path.unlink()
+
+    if not used_engine:
         run_with_batch(scenario_path, method, out_path)
 
     log = json.loads(out_path.read_text(encoding="utf-8"))
@@ -148,6 +209,7 @@ def status() -> Any:
             "engineError": _engine_error,
             "matlab": str(matlab_executable()),
             "python": sys.version.split()[0],
+            "forceBatch": force_batch_mode(),
         }
     )
 
