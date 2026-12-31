@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   FolderOpen,
@@ -16,6 +16,7 @@ import {
 
 import { Counters } from "@/components/Counters";
 import { DroneMark } from "@/components/DroneMark";
+import { EventFeed } from "@/components/EventFeed";
 import { Legend } from "@/components/Legend";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,32 +31,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  clamp,
-  eventCategory,
-  eventMessage,
-  eventUav,
-  liveCounts,
-  normalizeLog,
-  round1,
-  scenarioFromLog,
-} from "@/lib/log";
+import { clamp, liveCounts, normalizeLog, round1, scenarioFromLog } from "@/lib/log";
 import { buildPreset, CAPABILITIES, emptyScenario, T_END } from "@/lib/preset";
-import type { Method, MissionEvent, MissionLog, RunKey, Scenario, Selection, Tool } from "@/lib/types";
+import type { Method, MissionLog, RunKey, Scenario, Selection, Tool } from "@/lib/types";
 import { MissionCanvas } from "@/scene/MissionCanvas";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
-const FEED_CATS = [
-  "payload_lost",
-  "completed",
-  "reassigned",
-  "midway",
-  "released",
-  "assigned",
-  "deadline_missed",
-  "impossible",
-] as const;
-
 export function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const lastTs = useRef(0);
@@ -75,8 +56,6 @@ export function App() {
   const [failUav, setFailUav] = useState("1");
   const [failCap, setFailCap] = useState("Camera");
   const [failTime, setFailTime] = useState("80");
-  const [feedCats, setFeedCats] = useState<string[]>([...FEED_CATS]);
-  const [feedMethods, setFeedMethods] = useState<RunKey[]>(["bdtr", "star"]);
   const [followEvents, setFollowEvents] = useState(false);
 
   const playbackScenario = scenarioFromLog(log, scenario);
@@ -290,22 +269,6 @@ export function App() {
     }
     return items;
   }, [log, time]);
-
-  const feed = useMemo(() => {
-    if (!log) return [];
-    const rows: { key: string; method: RunKey; algorithm: string; ev: MissionEvent; cat: string }[] = [];
-    for (const key of ["bdtr", "star"] as RunKey[]) {
-      const run = log.runs[key];
-      if (!run || (both && !feedMethods.includes(key))) continue;
-      run.events.forEach((ev, idx) => {
-        if (ev.t > time) return;
-        const cat = eventCategory(ev);
-        if (!feedCats.includes(cat) && !(ev.type === "started" && feedCats.includes("assigned"))) return;
-        rows.push({ key: `${key}-${idx}-${ev.t}-${ev.type}`, method: key, algorithm: run.algorithm, ev, cat });
-      });
-    }
-    return rows.sort((a, b) => a.ev.t - b.ev.t);
-  }, [log, time, both, feedCats, feedMethods]);
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
@@ -677,68 +640,16 @@ export function App() {
             ) : null}
           </div>
           <div className="flex min-h-0 flex-1 flex-col p-3">
-            <h2 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Event feed</h2>
-            {both ? (
-              <div className="mb-2 flex gap-1">
-                {(["bdtr", "star"] as RunKey[]).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`h-6 rounded-md border px-1.5 text-[10px] ${
-                      feedMethods.includes(key) ? "border-primary text-foreground" : "border-border text-muted-foreground"
-                    }`}
-                    onClick={() =>
-                      setFeedMethods((current) =>
-                        current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
-                      )
-                    }
-                  >
-                    {key.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <div className="mb-2 flex flex-wrap gap-1">
-              {FEED_CATS.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`h-6 rounded-md border px-1.5 text-[10px] ${
-                    feedCats.includes(cat) ? "border-primary text-foreground" : "border-border text-muted-foreground"
-                  }`}
-                  onClick={() =>
-                    setFeedCats((current) =>
-                      current.includes(cat) ? current.filter((item) => item !== cat) : [...current, cat],
-                    )
-                  }
-                >
-                  {cat.replace("_", " ")}
-                </button>
-              ))}
-            </div>
-            <ScrollArea className="min-h-0 flex-1">
-              <ol className="space-y-1">
-                <AnimatePresence initial={false}>
-                  {feed.map((row) => (
-                    <motion.li
-                      key={row.key}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="cursor-pointer rounded-md border border-border px-2 py-1 text-xs"
-                      onClick={() => {
-                        setPlaying(false);
-                        setTime(row.ev.t);
-                      }}
-                    >
-                      <span className="font-mono tabular-nums text-muted-foreground">{row.ev.t.toFixed(1)}s</span>{" "}
-                      {both ? <span className="text-muted-foreground">{row.algorithm}</span> : null}{" "}
-                      {eventUav(row.ev) ? <span className="font-mono">UAV-{eventUav(row.ev)}</span> : null}{" "}
-                      {eventMessage(row.ev)}
-                    </motion.li>
-                  ))}
-                </AnimatePresence>
-              </ol>
-            </ScrollArea>
+            <EventFeed
+              log={log}
+              time={time}
+              both={both}
+              onSeek={(next) => {
+                setPlaying(false);
+                setTime(next);
+              }}
+              onHighlight={setSelected}
+            />
             <p className="mt-2 text-xs text-muted-foreground">{status}</p>
           </div>
         </aside>
