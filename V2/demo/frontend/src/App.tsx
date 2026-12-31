@@ -77,6 +77,7 @@ export function App() {
   const [failTime, setFailTime] = useState("80");
   const [feedCats, setFeedCats] = useState<string[]>([...FEED_CATS]);
   const [feedMethods, setFeedMethods] = useState<RunKey[]>(["bdtr", "star"]);
+  const [followEvents, setFollowEvents] = useState(false);
 
   const playbackScenario = scenarioFromLog(log, scenario);
   const both = Boolean(log?.runs.bdtr && log?.runs.star);
@@ -538,6 +539,8 @@ export function App() {
                 setSelected(next);
                 setTool("select");
               }}
+              followEvents={followEvents}
+              leadCamera
             />
             {both ? (
               <MissionCanvas
@@ -548,6 +551,8 @@ export function App() {
                 selected={selected}
                 locked
                 label="STAR"
+                followEvents={followEvents}
+                leadCamera={false}
               />
             ) : null}
           </div>
@@ -585,6 +590,10 @@ export function App() {
             >
               <SkipForward />
             </Button>
+            <label className="flex h-8 items-center gap-2 text-xs">
+              <Switch checked={followEvents} onCheckedChange={setFollowEvents} />
+              Follow events
+            </label>
             <ToggleGroup
               type="single"
               value={String(speed)}
