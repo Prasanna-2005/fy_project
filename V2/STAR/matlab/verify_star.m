@@ -59,7 +59,7 @@ lcgState = 1234567;
         val = lo + (hi - lo) * (lcgState / 2^31);
     end
 
-    % Independent brute-force timeline oracle (does not call star_plan or star_helpers)
+    % Independent brute-force timeline oracle (does not call star_plan)
     function bf = bfRefresh(Q_in, locked_in, t0_in, pos0_in, locs_in, exec_in, rawDl_in)
         nn = numel(Q_in);
         C_bf = zeros(1, nn);

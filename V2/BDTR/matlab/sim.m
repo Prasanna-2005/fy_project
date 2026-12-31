@@ -1,6 +1,6 @@
 function result = sim(cfg, strategy)
 % SIM  Run one full mission timeline under the BDTR policy (Headless Batch).
-% strategy: 'bdtr' (Section 2 of BDTR_Baseline_Methods.md)
+% strategy: 'bdtr' (Zeng et al., IEEE Systems Journal 2026, Algorithm 1)
 %
 %   cfg.initMode: 'priority' (default) assigns highest priority first;
 %                 'deadline' assigns earliest absolute deadline first.
@@ -8,7 +8,6 @@ function result = sim(cfg, strategy)
 %                 V2/studies/deadline_first_start/README.md.
 %   Failure causes are computed by V2/shared/metrics/classify_failures.m.
 
-addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'common'));
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
 
 if nargin < 1 || isempty(cfg)

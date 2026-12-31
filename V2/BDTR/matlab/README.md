@@ -47,7 +47,7 @@ plot_results("BDTR");
   - `unfinishedRate`: `"unfinished at horizon (tEnd)"` (computed by runners from `res.tasks` because `sim.m` omits it from `result.metrics`).
 - **CRI / `R_time` Queue-Pruning Note (`realistic_local`):** Under finite deadlines (travel enabled at 5 m/s), `compute_paper_metrics.m` (`detectThroughputEquilibrium`, lines 245–251) clears expired tasks (`deadline(j) <= t`) from `assigned(j)`, shrinking virtual queue lengths before the work finishes and inflating `R_time` / `CRI` when deadline misses are heavy.
 - **Seed Rules:** `instanceSeed = seed`, `attackSeed = seed + 100000`. Explicit `rng(..., 'twister')` precedes every `common_config` and `generate_attack_events` call because `generate_attack_events.m` ends with `rng('shuffle')` (line 144).
-- **Warning Suppression:** Runners suppress benign warnings from unmodified `sim.m:5` (`addpath('../common')`) and MATLAB's built-in `sim` shadow via `onCleanup`.
+- **Warning Suppression:** Runners suppress MATLAB's built-in `sim` shadow warning via `onCleanup`.
 - **Plots:** 300 dpi PNG only in `V2/BDTR/plots/`:
   1. `fig1_attack_heatmap.png` — Attack matrix heatmap (`completionRate` across 3 strategies $\times$ 3 strengths).
   2. `fig2_mc_distributions.png` — Monte Carlo completion rate distributions (`Random`, strength `0.55`, $n = 300$).

@@ -5,7 +5,8 @@ function result = sim(cfg, mode, opts)
 %   result = sim(cfg, mode, opts)  — override star_params defaults
 %
 % Mirrors V2/BDTR/matlab/sim.m: same event loop, physics, and move_fleet_step.
-% Calls STAR allocation/reallocation instead of BDTR.
+% Initial allocation and mid-mission arrivals use BDTR's rule; star_plan
+% runs only after a payload failure.
 %
 %   cfg.initMode: 'priority' (default) assigns highest priority first;
 %                 'deadline' assigns earliest absolute deadline first.

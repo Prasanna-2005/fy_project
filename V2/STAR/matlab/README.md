@@ -8,7 +8,7 @@ Robustness study: see [Deadline-first start](../../studies/deadline_first_start/
 - `V2/STAR/matlab/sim.m` — STAR simulation engine. Mirrors `V2/BDTR/matlab/sim.m` with identical physics (same `move_fleet_step`, `stretched_exec`, `overload_params`), calling `star_plan` for reallocation on payload-failure events.
 - `V2/STAR/matlab/star_params.m` — Centralized default hyperparameters & ablation flags.
 - `V2/STAR/matlab/star_plan.m` — Main STAR planner (Step 0 Screening, Phase A Column-Cached Cheapest-Cost Insertion, Phase B Two-Pass Cascading Relocation Chains, Phase C Lexicographic Schedule Refinement). `star_plan('__test_handles__')` is a test-only hook returning handles to the planner's own fast functions.
-- `V2/STAR/matlab/star_helpers.m` — Legacy REFRESH, SCREEN, EVAL, EVAL_INTRA, REMOVAL_GAIN helpers, retained for reference. Neither the planner nor the tests call them now.
+- Timeline primitives live inside `star_plan.m` (`refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast`, `evalIntraFast`).
 - `V2/shared/metrics/classify_failures.m` — Shared BDTR and STAR classification of impossible tasks, deadline misses and unfinished tasks.
 - `V2/STAR/matlab/move_fleet_step.m`, `stretched_exec.m`, `overload_params.m` — Identical copies from `V2/BDTR/matlab/`.
 - `V2/STAR/matlab/compute_paper_metrics.m` — Resilience metrics: `R_task`, `R_time`, `CRI`, `R_time_legacy`, `CRI_legacy`, `meanPostCompTime`, `throughputRecovery`, `nAtRisk`, `nSalvaged`, `T_recover`, `deltaT`. The legacy metrics use queue-based recovery. `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
@@ -70,7 +70,7 @@ Ablation results append a `variant` column and do not include the three overload
 
 ## 6. Zero RNG Guarantee
 
-No `rand`, `randn`, `rng`, or any stochastic call in `sim.m`, `star_plan.m`, `star_helpers.m`, or any STAR function. All tie-breaks use deterministic rules: lowest task index, lowest UAV index, lowest queue position.
+No `rand`, `randn`, `rng`, or any stochastic call in `sim.m`, `star_plan.m`, or any STAR function. All tie-breaks use deterministic rules: lowest task index, lowest UAV index, lowest queue position.
 
 ## 7. Failure-Cause Results
 
