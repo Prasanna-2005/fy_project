@@ -167,7 +167,8 @@ export class DemoScene {
       this._paintDrone(marker, {
         label: droneLabel(uav, i),
         state: "idle",
-        flashing: false,
+        lost: [],
+        pulsing: false,
       });
     });
     scenario.tasks.forEach((task, i) => {
@@ -199,6 +200,7 @@ export class DemoScene {
     const nT = scenario.tasks.length;
     this._ensureMarkers(nU, nT);
     const visuals = extras.taskVisuals || [];
+    const droneVisuals = extras.droneVisuals || [];
 
     for (let i = 0; i < nU; i += 1) {
       const x = lerp(numAt(frameA.ux, i), numAt(frameB.ux, i), alpha);
@@ -208,10 +210,12 @@ export class DemoScene {
       marker.world.copy(toThree(x, y, z));
       const remaining = asList(frameA.uc && frameA.uc[i]);
       const original = scenario.uavs[i].capabilities || [];
+      const loss = droneVisuals[i] || {};
       this._paintDrone(marker, {
         label: droneLabel(scenario.uavs[i], i),
         state: droneVisualState(strAt(frameA.us, i), remaining, original),
-        flashing: (this.flashUntil[i] || 0) > nowMs,
+        lost: loss.lost || [],
+        pulsing: Boolean(loss.pulsing),
       });
     }
 
@@ -234,10 +238,6 @@ export class DemoScene {
     this.updateOverlay();
   }
 
-  flashDrone(index, nowMs) {
-    this.flashUntil[index] = nowMs + 900;
-  }
-
   /**
    * Draw a reassignment arrow between two drones.
    * @param {number[]} fromPos
@@ -249,7 +249,7 @@ export class DemoScene {
     const dir = new THREE.Vector3().subVectors(b, a);
     const len = dir.length();
     if (len < 0.5) return;
-    const arrow = new THREE.ArrowHelper(dir.normalize(), a, len, 0xf472b6, 3.2, 2.2);
+    const arrow = new THREE.ArrowHelper(dir.normalize(), a, len, 0xd4a017, 3.2, 2.2);
     this.arrowGroup.add(arrow);
   }
 
@@ -316,7 +316,7 @@ export class DemoScene {
     el.className = "marker drone";
     el.dataset.kind = "drone";
     el.dataset.index = String(index);
-    el.innerHTML = `<div class="marker-icon">${quadcopterSvg()}</div><span class="marker-label"></span>`;
+    el.innerHTML = `<i class="loss-pulse"></i><div class="marker-icon">${quadcopterSvg()}</div><span class="marker-label"></span><span class="loss-badge"></span>`;
     this.overlay.appendChild(el);
     return { el, world: new THREE.Vector3(), kind: "drone", index, sx: 0, sy: 0, visible: false };
   }
@@ -333,8 +333,12 @@ export class DemoScene {
 
   _paintDrone(marker, info) {
     const el = marker.el;
-    el.className = `marker drone ${info.state}${info.flashing ? " flash" : ""}`;
+    el.className = `marker drone ${info.state}${info.pulsing ? " pulsing" : ""}${info.lost && info.lost.length ? " lost" : ""}`;
     el.querySelector(".marker-label").textContent = info.label;
+    const badge = el.querySelector(".loss-badge");
+    const lost = info.lost || [];
+    badge.textContent = lost.map((p) => `−${p}`).join(" ");
+    badge.style.display = lost.length ? "block" : "none";
   }
 
   _paintTask(marker, info) {

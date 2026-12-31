@@ -449,6 +449,8 @@ function exitPlayback() {
   els.timeSlider.disabled = true;
   els.completionBox.classList.add("hidden");
   els.eventFeed.innerHTML = "";
+  const marks = document.getElementById("timeMarks");
+  if (marks) marks.replaceChildren();
 }
 
 function loop(ts) {
@@ -494,6 +496,7 @@ function drawPlayback() {
   }
   updateCounters(t);
   updateFeed(t);
+  renderTimeMarks(t);
 }
 
 function paintRun(scene, run, t, nowMs) {
@@ -501,13 +504,11 @@ function paintRun(scene, run, t, nowMs) {
   const { a, b, alpha } = bracket(frames, t);
   scene.showFrame(state.scenarioFromLog(), frames[a], frames[b], alpha, nowMs, {
     taskVisuals: taskVisualsAt(run, state.scenarioFromLog(), t),
+    droneVisuals: droneVisualsAt(run, state.scenarioFromLog(), t),
   });
   scene.clearArrows();
   for (const ev of run.events) {
     if (ev.t > t) break;
-    if (ev.type === "payload_lost" && t - ev.t < 1.2) {
-      scene.flashDrone(ev.uav - 1, nowMs);
-    }
     if (ev.type === "reassigned" && ev.from > 0 && ev.to > 0 && t - ev.t < 4) {
       const fa = frames[a];
       scene.addArrow(
@@ -642,6 +643,59 @@ function currentRun(which) {
     return which === "B" ? state.log.runs.star : state.log.runs.bdtr;
   }
   return state.log.runs.bdtr || state.log.runs.star;
+}
+
+function droneVisualsAt(run, scenario, t) {
+  return scenario.uavs.map((_, i) => {
+    const lost = [];
+    let pulsing = false;
+    for (const ev of run.events) {
+      if (ev.t > t) break;
+      if (ev.type !== "payload_lost" || ev.uav !== i + 1) continue;
+      if (ev.payload && !lost.includes(ev.payload)) lost.push(ev.payload);
+      if (t - ev.t <= 10) pulsing = true;
+    }
+    return { lost, pulsing };
+  });
+}
+
+function renderTimeMarks(t) {
+  const host = document.getElementById("timeMarks");
+  if (!host || !state.log) return;
+  const tEnd = state.log.scenario.tEnd || 1;
+  const marks = [];
+  for (const key of ["bdtr", "star"]) {
+    const run = state.log.runs[key];
+    if (!run) continue;
+    for (const ev of run.events) {
+      if (ev.type !== "payload_lost" || ev.t > t) continue;
+      marks.push({
+        t: ev.t,
+        uav: ev.uav,
+        payload: ev.payload || "payload",
+        method: (run.algorithm || key).toUpperCase(),
+      });
+    }
+  }
+  host.replaceChildren();
+  marks.forEach((mark, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "time-mark";
+    btn.style.left = `${(mark.t / tEnd) * 100}%`;
+    btn.title = `${mark.method}: UAV-${mark.uav} lost ${mark.payload} at t=${mark.t}s`;
+    btn.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      state.time = mark.t;
+      state.playing = false;
+      drawPlayback();
+    });
+    if (idx && Math.abs(marks[idx - 1].t - mark.t) < 0.05 && marks[idx - 1].uav === mark.uav) {
+      btn.style.top = "10px";
+    }
+    host.appendChild(btn);
+  });
 }
 
 function taskVisualsAt(run, scenario, t) {

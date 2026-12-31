@@ -92,7 +92,8 @@
             <li><i class="swatch missed"></i> Deadline missed</li>
             <li title="Static feasibility bound: may still miss its deadline under contention"><i class="swatch impossible"></i> Impossible</li>
             <li><i class="swatch drone"></i> Drone</li>
-            <li><i class="swatch lost"></i> Payload lost (flash)</li>
+            <li><i class="swatch lost"></i> Payload lost</li>
+            <li><i class="swatch arrow"></i> Reassignment</li>
           </ul>
           <p class="hint">Tasks not marked impossible can still miss their deadlines.</p>
         </aside>
@@ -106,7 +107,10 @@
           <input type="range" id="speedSlider" min="0.5" max="8" step="0.5" value="4" />
         </label>
         <label class="slider-label time-label">Time <span id="timeVal" class="mono">t = 0 s</span>
-          <input type="range" id="timeSlider" min="0" max="1" step="0.01" value="0" disabled />
+          <div class="time-track" id="timeTrack">
+            <input type="range" id="timeSlider" min="0" max="1" step="0.01" value="0" disabled />
+            <div id="timeMarks" class="time-marks"></div>
+          </div>
         </label>
       </div>
       <div id="hoverCard" class="hover-card hidden"></div>

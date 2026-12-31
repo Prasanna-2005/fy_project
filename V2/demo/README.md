@@ -43,7 +43,7 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 1. **Setup.** Click the ground to add drones or tasks. Click an object to edit payloads, exec time, priority, release, or deadline. Delete from the left panel. Schedule payload failures as “drone X loses payload Y at time T”.
 2. **Demo preset.** Turn on **Demo preset**, optionally change the seed, pick a method, and press **Run**. The preset always builds 5 drones and 25 tasks (some released at t = 0) with two payload failures. The same seed rebuilds the same scene.
 3. **Method.** BDTR, STAR, or **Both** (split screen, same scenario, shared playback clock).
-4. **Playback.** Play/pause, speed 0.5x–8x, timeline scrubber, orbit/zoom. Hover a drone to see its queue, or a task to see its payload, deadline, and state. A drone flashes when it loses a payload. A short arrow appears when a task is reassigned.
+4. **Playback.** Play/pause, speed 0.5x–8x, timeline scrubber, orbit/zoom. Hover a drone to see its queue, or a task to see its payload, deadline, and state. A payload loss draws a red pulse and a persistent badge on that UAV, plus a red mark on the timeline. A short amber arrow appears when a task is reassigned.
 
 Live counters per method: completed, deadline missed, impossible, unfinished, reassignments, mid-mission assignments, recovery assignments, and unassigned. At the end of the horizon the completion percentage is shown. Completion values are the metrics MATLAB returned for that run (`nCompleted`, `nDeadlineMiss`, `nImpossible`, `nUnfinished`, `completionRate`). The demo horizon is capped at 250 s. Impossible is a static feasibility bound: a task not marked impossible can still miss its deadline under contention.
 
