@@ -55,7 +55,8 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 2. **Demo preset.** Turn on **Demo preset**, optionally change the seed, pick a method, and press **Run**. The preset always builds 5 drones and 25 tasks (some released at t = 0) with two payload failures. The same seed rebuilds the same scene.
 3. **Method.** BDTR, STAR, or **Both** (split screen, same scenario, shared playback clock).
 4. **Saved replay.** **Load replay** plays a log JSON from disk, including `V2/demo/frontend/public/samples/seed7-both.json`, without running a new simulation. The built page can also load that sample from `/samples/seed7-both.json`.
-5. **Playback.** Play/pause, speed 0.5x–8x, timeline scrubber, orbit/zoom. Hover a drone to see its queue, or a task to see its payload, deadline, and state. A payload loss draws a red pulse and a persistent badge on that UAV, plus a red mark on the timeline. A short amber arrow appears when a task is reassigned.
+5. **Playback.** Play/pause, step ±5 s, speed 0.5x/1x/2x/4x/8x, timeline scrubber, orbit/zoom. Keyboard: Space play/pause, ←/→ seek, 1–5 speed. Hover a drone to see its queue, or a task to see its payload, deadline, and state. A payload loss draws a red pulse and a persistent badge on that UAV, plus a red mark on the timeline. An amber arc appears when a task is reassigned.
+6. **Present.** For a live run, start the server and press **Run**. If a live run is unavailable, use **Load replay** and open `V2/demo/frontend/public/samples/seed7-both.json`. The page itself still needs to be served, either by `start.ps1` or by `npm run preview` from `V2/demo/frontend` after a build.
 
 Live counters per method: completed, deadline missed, impossible, unfinished, reassignments, mid-mission assignments, recovery assignments, and unassigned. At the end of the horizon the completion percentage is shown. Completion values are the metrics MATLAB returned for that run (`nCompleted`, `nDeadlineMiss`, `nImpossible`, `nUnfinished`, `completionRate`). The demo horizon is capped at 250 s. Impossible is a static feasibility bound: a task not marked impossible can still miss its deadline under contention.
 
@@ -118,7 +119,6 @@ Scenario JSON sent from the browser uses the same names as the sim `cfg`: UAV `p
 | `V2/demo/frontend/` | Vite + React frontend source |
 | `V2/demo/frontend/dist/` | Built UI served at `/` |
 | `V2/demo/frontend/public/samples/seed7-both.json` | Saved seed-7 Both replay for presentation backup |
-| `V2/demo/web/` | Previous HTML / CSS / JS UI, kept until the new frontend reaches feature parity |
 
 Opt-in hooks live in `V2/BDTR/matlab/sim.m` and `V2/STAR/matlab/sim.m`. They only run when `cfg.logTrace` is true.
 

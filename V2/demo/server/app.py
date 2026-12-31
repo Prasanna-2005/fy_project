@@ -25,7 +25,6 @@ from flask import Flask, jsonify, request, send_from_directory
 LOGGER = logging.getLogger("demo_server")
 
 DEMO_DIR = Path(__file__).resolve().parents[1]
-WEB_DIR = DEMO_DIR / "web"
 FRONTEND_DIST = DEMO_DIR / "frontend" / "dist"
 MATLAB_DIR = DEMO_DIR / "matlab"
 RUNS_DIR = DEMO_DIR / "runs"
@@ -199,10 +198,12 @@ def run_matlab(scenario: dict[str, Any], method: str) -> dict[str, Any]:
 
 
 def ui_root() -> Path:
-    """Prefer the built React frontend; fall back to the legacy web UI."""
-    if (FRONTEND_DIST / "index.html").is_file():
-        return FRONTEND_DIST
-    return WEB_DIR
+    """Return the built React frontend directory."""
+    if not (FRONTEND_DIST / "index.html").is_file():
+        raise FileNotFoundError(
+            "Frontend build is missing. From V2/demo/frontend run: npm install && npm run build"
+        )
+    return FRONTEND_DIST
 
 
 @app.get("/")
@@ -222,9 +223,7 @@ def ui_file(filename: str) -> Any:
         return ("Not found", 404)
     if candidate.is_file():
         return send_from_directory(root, filename)
-    if root == FRONTEND_DIST.resolve():
-        return send_from_directory(root, "index.html")
-    return ("Not found", 404)
+    return send_from_directory(root, "index.html")
 
 
 @app.get("/api/status")
