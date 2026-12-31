@@ -1,7 +1,7 @@
 function verify_star()
 % VERIFY_STAR  Standalone unit-test & single-seed smoke-test script.
 %   Test 1: Brute-Force Timeline Oracle Equivalence (EVAL, REMOVAL_GAIN, EVAL_INTRA)
-%   Test 2: Timeline vs sim.m Fidelity Test
+%   Test 2: Shared BDTR Initialization and Payload-Failure Replanning
 %   Test 3: Lexicographic Potential Monotonicity Test
 %   Test 4: Single-Seed Smoke Test (Small seed 1 & Large seed 1, Random @ 0.55)
 
@@ -144,7 +144,7 @@ for nm = nomCapList
                     end
                 end
 
-                % 1b. REMOVAL_GAIN at the start, around the former capacity boundary, and at the end
+                % 1b. REMOVAL_GAIN at the start, intermediate positions, and the end
                 if n >= 1
                     removePositions = unique([1, n - nm, n - nm + 1, n]);
                     removePositions = removePositions(removePositions >= 1 & removePositions <= n);
@@ -220,10 +220,10 @@ else
 end
 
 % ================================================================
-% TEST 2: Timeline vs sim.m Fidelity Test
+% TEST 2: Shared BDTR Initialization and Payload-Failure Replanning
 % ================================================================
 fprintf('--------------------------------------------------------------------\n');
-fprintf('  TEST 2: Timeline vs sim.m Fidelity Test\n');
+fprintf('  TEST 2: Shared BDTR Initialization and Payload-Failure Replanning\n');
 fprintf('--------------------------------------------------------------------\n');
 
 cfgExp = experiment_config();
@@ -233,73 +233,75 @@ assert(exist(matPath, 'file') == 2, 'Missing dataset: %s', matPath);
 
 loaded = load(matPath, 'runs');
 runs = loaded.runs;
-cfgTest = runs(1, 1, 1).cfg;
-if isfield(cfgTest, 'capabilityChanges')
-    cfgTest = rmfield(cfgTest, 'capabilityChanges');
-end
-if isfield(cfgTest, 'capabilityChange')
-    cfgTest = rmfield(cfgTest, 'capabilityChange');
-end
 
-clear sim;
-addpath(starDir);
-resStar = sim(cfgTest, 'star-realloc');
+test2Seeds = [1, 2, 5];
+test2Cells = [1 2; 2 1; 3 3];  % strategy index, strength index
+test2OrigDir = pwd;
+try
+    for scCell2 = {'small', 'large'}
+        sc2 = scCell2{1};
+        loaded2 = load(fullfile(dsDir, sprintf('attack_%s.mat', sc2)), 'runs');
+        for k2 = 1:numel(test2Seeds)
+            item2 = loaded2.runs(test2Seeds(k2), test2Cells(k2,1), test2Cells(k2,2));
+            c2 = item2.cfg;
 
-% Get initial t=0 allocation predicted completion times via REFRESH
-uavsFresh = makeFleetLocal(cfgTest);
-tasksFresh = makeTaskSetLocal(cfgTest);
-initTasks = find([tasksFresh.releaseTime] <= 0);
-for k = initTasks
-    tasksFresh(k).status = 'unassigned';
-end
-optsTest = star_params();
-[uavsFresh, tasksFresh, ~, ~] = star_plan(uavsFresh, tasksFresh, initTasks, 1:numel(uavsFresh), 0, cfgTest, optsTest);
+            cd(bdtrDir); clear sim; b2 = sim(c2, 'bdtr'); cd(test2OrigDir);
+            addpath(starDir); clear sim; s2 = sim(c2, 'star-realloc');
 
-taskLocsL = zeros(numel(tasksFresh), 3);
-taskExecL = zeros(numel(tasksFresh), 1);
-taskDeadL = zeros(numel(tasksFresh), 1);
-for k = 1:numel(tasksFresh)
-    taskLocsL(k, :) = tasksFresh(k).location;
-    taskExecL(k)    = tasksFresh(k).execTime;
-    taskDeadL(k)    = tasksFresh(k).deadline;
-end
+            initB = b2.events(strcmp({b2.events.trigger}, 'initial'));
+            initS = s2.events(strcmp({s2.events.trigger}, 'initial'));
+            nInit2 = sum([c2.task.releaseTime] <= 0);
+            assert(~isempty(initB), 'No initial allocation recorded for %s seed %d.', sc2, item2.seed);
+            assert(isequal(initB, initS), 'Initial allocations differ for %s seed %d.', sc2, item2.seed);
+            assert(all([initS.time] == 0) && all([c2.task([initS.taskIdx]).releaseTime] <= 0), ...
+                'Initial allocation contains a non-initial task.');
 
-maxTimingErr = 0;
-nTimingChecks = 0;
-perTaskErr = [];
-for i = 1:numel(uavsFresh)
-    Q_i = uavsFresh(i).queue;
-    if isempty(Q_i); continue; end
-    infoLocal = h.refresh(Q_i, 0, 0, uavsFresh(i).position, ...
-        taskLocsL, taskExecL, taskDeadL, uavsFresh(i).speed, cfgTest.sim.dt);
-    for j = 1:numel(Q_i)
-        k = Q_i(j);
-        if strcmp(resStar.tasks(k).status, 'complete')
-            err = abs(infoLocal.C(j) - resStar.tasks(k).completeTime);
-            perTaskErr(end+1) = resStar.tasks(k).completeTime - infoLocal.C(j); %#ok<AGROW>
-            maxTimingErr = max(maxTimingErr, err);
-            nTimingChecks = nTimingChecks + 1;
+            degB = b2.events(strcmp({b2.events.trigger}, 'degradation'));
+            degS = s2.events(strcmp({s2.events.trigger}, 'degradation'));
+            assert(~isempty(degS) && isequal(degB, degS), ...
+                'Payload-failure events differ or are missing for %s seed %d.', sc2, item2.seed);
+            firstFail = degS(1).time;
+
+            % Before the first payload failure, task releases and assignments are identical.
+            preB = b2.events([b2.events.time] < firstFail);
+            preS = s2.events([s2.events.time] < firstFail);
+            assert(isequal(preB, preS), 'BDTR and STAR differ before the first failure for %s seed %d.', sc2, item2.seed);
+
+            % Exactly one planner call per payload-failure event; all STAR replanning is at those times.
+            assert(numel(s2.solverTimes) == numel(degS), ...
+                'Planner calls (%d) do not match payload failures (%d).', numel(s2.solverTimes), numel(degS));
+            planIdx = false(size(s2.events));
+            for e2 = 1:numel(s2.events)
+                planIdx(e2) = strncmp(char(s2.events(e2).reason), 'STAR-', 5);
+            end
+            planEv = s2.events(planIdx);
+            assert(~isempty(planEv), 'No STAR replanning events recorded for %s seed %d.', sc2, item2.seed);
+            assert(all(ismember([planEv.time], [degS.time])), ...
+                'STAR replanned at a time without a payload failure for %s seed %d.', sc2, item2.seed);
+
+            fprintf('  %-5s seed %d | initial tasks: %d/%d identical | releases before first failure: identical | failures: %d | planner calls: %d\n', ...
+                upper(sc2), item2.seed, numel(initS), nInit2, numel(degS), numel(s2.solverTimes));
         end
+
+        % With no payload failures, STAR never plans and matches BDTR for the whole mission.
+        c0 = loaded2.runs(1, 1, 2).cfg;
+        for fn2 = {'capabilityChanges', 'capabilityChange'}
+            if isfield(c0, fn2{1}); c0 = rmfield(c0, fn2{1}); end
+        end
+        cd(bdtrDir); clear sim; b0 = sim(c0, 'bdtr'); cd(test2OrigDir);
+        addpath(starDir); clear sim; s0 = sim(c0, 'star-realloc');
+        assert(isempty(s0.solverTimes), 'STAR planned during a run without payload failures.');
+        assert(isequal(b0.events, s0.events), 'No-failure events differ for %s.', sc2);
+        assert(isequal({b0.tasks.status}, {s0.tasks.status}) && ...
+            isequaln([b0.tasks.completeTime], [s0.tasks.completeTime]) && ...
+            isequaln([b0.tasks.assignedUAV], [s0.tasks.assignedUAV]), ...
+            'No-failure task outcomes differ for %s.', sc2);
+        fprintf('  %-5s seed 1 | no payload failures: 0 planner calls, identical to BDTR\n', upper(sc2));
     end
-end
-meanAbsErr = mean(abs(perTaskErr));
-
-initEv2 = resStar.events(strcmp({resStar.events.trigger}, 'initial'));
-schedAtZero2 = [initEv2.taskIdx];
-incompIdx2 = find(~strcmp({resStar.tasks.status}, 'complete'));
-incompUnsched2 = intersect(incompIdx2, setdiff(1:numel(resStar.tasks), schedAtZero2));
-incompSched2   = intersect(incompIdx2, schedAtZero2);
-
-fprintf('  Completed tasks checked: %d / %d\n', nTimingChecks, numel(resStar.tasks));
-fprintf('  Completion rate (zero-attack Small seed 1): %.4f\n', resStar.metrics.completionRate);
-fprintf('  Incomplete breakdown: unscheduled_at_t0=%d, scheduled_missed_deadline=%d\n', ...
-    numel(incompUnsched2), numel(incompSched2));
-fprintf('  Mean |actual - predicted| C_k: %.3f s\n', meanAbsErr);
-fprintf('  Max  |actual - predicted| C_k: %.3f s (min signed=%.3f s, max signed=%.3f s)\n', ...
-    maxTimingErr, min(perTaskErr), max(perTaskErr));
-if nTimingChecks > 0 && maxTimingErr <= cfgTest.sim.dt + 1e-9 && isempty(incompSched2)
-    fprintf('  >>> TEST 2: PASSED (exact dt=%ds alignment, 0 drift misses) <<<\n\n', cfgTest.sim.dt);
-else
+    fprintf('  >>> TEST 2: PASSED <<<\n\n');
+catch err2
+    cd(test2OrigDir);
+    fprintf('  %s\n', err2.message);
     fprintf('  >>> TEST 2: FAILED <<<\n\n');
     allPassed = false;
 end
@@ -379,60 +381,68 @@ for scIdx = 1:numel(scenarios)
     mBDTR = resBDTR.metrics;
     cd(origDir);
 
-    % Run STAR-Realloc
+    % Run STAR
     clear sim;
     resRealloc = sim(cfgTest4, 'star-realloc');
     mRealloc = resRealloc.metrics;
 
-    % Run STAR-Full
-    clear sim;
-    resFull = sim(cfgTest4, 'star-realloc');
-    mFull = resFull.metrics;
+    fprintf('  %-22s | %12s | %12s\n', 'Metric', 'BDTR', 'STAR');
+    fprintf('  %s\n', repmat('-', 1, 53));
+    smokeMetrics = {'completionRate', 'CRI', 'meanPostCompTime', 'R_task', 'R_time', 'R_time_legacy', 'CRI_legacy'};
+    for sm2 = 1:numel(smokeMetrics)
+        mn2 = smokeMetrics{sm2};
+        fprintf('  %-22s | %12.4f | %12.4f\n', mn2, mBDTR.(mn2), mRealloc.(mn2));
+    end
+    fprintf('  %-22s | %12s | %12.4f\n', 'solver_ms_median', 'N/A', mRealloc.solver_ms_median);
+    fprintf('  %-22s | %12s | %12.4f\n', 'solver_ms_p95', 'N/A', mRealloc.solver_ms_p95);
+    fprintf('  %-22s | %12s | %12d\n', 'screened_count', 'N/A', mRealloc.screened_count);
+    fprintf('  %-22s | %12s | %12d\n', 'displaced_count', 'N/A', mRealloc.displaced_count);
 
-    fprintf('  %-22s | %12s | %12s | %12s\n', 'Metric', 'BDTR', 'STAR-Realloc', 'STAR-Full');
-    fprintf('  %s\n', repmat('-', 1, 68));
-    fprintf('  %-22s | %12.4f | %12.4f | %12.4f\n', 'completionRate', mBDTR.completionRate, mRealloc.completionRate, mFull.completionRate);
-    fprintf('  %-22s | %12.4f | %12.4f | %12.4f\n', 'CRI', mBDTR.CRI, mRealloc.CRI, mFull.CRI);
-    fprintf('  %-22s | %12.4f | %12.4f | %12.4f\n', 'R_task', mBDTR.R_task, mRealloc.R_task, mFull.R_task);
-    fprintf('  %-22s | %12.4f | %12.4f | %12.4f\n', 'R_time', mBDTR.R_time, mRealloc.R_time, mFull.R_time);
-    fprintf('  %-22s | %12.2f | %12.2f | %12.2f\n', 'meanPostCompTime', mBDTR.meanPostCompTime, mRealloc.meanPostCompTime, mFull.meanPostCompTime);
-    fprintf('  %-22s | %12.4f | %12.4f | %12.4f\n', 'R_time_legacy', mBDTR.R_time_legacy, mRealloc.R_time_legacy, mFull.R_time_legacy);
-    fprintf('  %-22s | %12.4f | %12.4f | %12.4f\n', 'CRI_legacy', mBDTR.CRI_legacy, mRealloc.CRI_legacy, mFull.CRI_legacy);
-    fprintf('  %-22s | %12.2f | %12.2f | %12.2f\n', 'solver_ms_median', 0, mRealloc.solver_ms_median, mFull.solver_ms_median);
-    fprintf('  %-22s | %12.2f | %12.2f | %12.2f\n', 'solver_ms_p95', 0, mRealloc.solver_ms_p95, mFull.solver_ms_p95);
-    fprintf('  %-22s | %12d | %12d | %12d\n', 'screened_count', 0, mRealloc.screened_count, mFull.screened_count);
-    fprintf('  %-22s | %12d | %12d | %12d\n', 'displaced_count', 0, mRealloc.displaced_count, mFull.displaced_count);
-
-    % Outcome conservation check across all 3 methods
-    nT4 = numel(resFull.tasks);
-    resList = {resBDTR, resRealloc, resFull};
-    for ri = 1:3
+    % Outcome conservation check across both methods
+    nT4 = numel(resRealloc.tasks);
+    resList = {resBDTR, resRealloc};
+    for ri = 1:numel(resList)
         rObj = resList{ri};
         ur = sum(~strcmp({rObj.tasks.status}, 'complete') & ~strcmp({rObj.tasks.status}, 'failed')) / nT4;
         assert(abs(rObj.metrics.completionRate + rObj.metrics.failedRate + ur - 1) < 1e-9, ...
             'Outcome conservation failed.');
     end
-    fprintf('  Outcome conservation: PASSED (all 3 methods)\n');
+    fprintf('  Outcome conservation: PASSED (both methods)\n');
 
-    % Verify shared 27-col BDTR / 32-col STAR CSV schema compatibility
+    % Verify shared BDTR / STAR CSV schema compatibility
     bdtrCsv = fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs.csv');
-    if exist(bdtrCsv, 'file') == 2
+    starCsv = fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv');
+    ablCsv  = fullfile(rootDir, 'STAR', 'results', 'ablations', 'star_ablation_runs.csv');
+    if exist(bdtrCsv, 'file') == 2 && exist(starCsv, 'file') == 2 && exist(ablCsv, 'file') == 2
         Tbdtr = readtable(bdtrCsv, 'TextType', 'string');
-        base24 = Tbdtr.Properties.VariableNames(1:24);
-        bdtrVars = [base24, {'meanPostCompTime', 'R_time_legacy', 'CRI_legacy'}];
+        Tstar = readtable(starCsv, 'TextType', 'string');
+        Tabl  = readtable(ablCsv,  'TextType', 'string');
+        bdtrVars = Tbdtr.Properties.VariableNames;
         starVars = [bdtrVars, {'solver_ms_median', 'solver_ms_p95', 'screened_count', 'displaced_count', 'mode'}];
-        assert(numel(bdtrVars) == 27 && numel(starVars) == 32, 'Unexpected column count.');
-        fprintf('  CSV schema check: PASSED (27 shared cols + 5 STAR cols = 32 cols)\n');
+        nShared = numel(bdtrVars);
+        assert(numel(Tstar.Properties.VariableNames) == numel(starVars) && ...
+            isequal(Tstar.Properties.VariableNames, starVars), 'Unexpected STAR CSV schema.');
+        ablShared = setdiff(starVars, {'overloadExecSteps', 'overloadUavSteps', 'overloadActivations'}, 'stable');
+        assert(isequal(Tabl.Properties.VariableNames, [ablShared, {'variant'}]), 'Unexpected ablation CSV schema.');
+        csvList = {Tbdtr, Tstar, Tabl};
+        for q2 = 1:numel(csvList)
+            Tq = csvList{q2};
+            assert(all(Tq.timing_window_min_s == cfgExp.attack.timingWindowSec(1)) && ...
+                all(Tq.timing_window_max_s == cfgExp.attack.timingWindowSec(2)), ...
+                'Unexpected attack window in result CSV.');
+        end
+        fprintf('  CSV schema check: PASSED (%d shared cols + 5 STAR cols = %d cols; absolute attack window in seconds)\n', ...
+            nShared, numel(starVars));
     end
 end
 
 fprintf('\n  >>> TEST 4: PASSED <<<\n\n');
 
 % ================================================================
-% 4-SEED REDESIGNED R_time & CRI CHECK (Seeds {1, 2, 3, 5})
+% 4-SEED COMPLETION & CRI CHECK (Seeds {1, 2, 3, 5})
 % ================================================================
 fprintf('--------------------------------------------------------------------\n');
-fprintf('  4-SEED R_time & CRI CHECK (Seeds {1, 2, 3, 5})\n');
+fprintf('  4-SEED COMPLETION & CRI CHECK (Seeds {1, 2, 3, 5})\n');
 fprintf('--------------------------------------------------------------------\n');
 
 testSeeds = [1, 2, 3, 5];
@@ -445,17 +455,16 @@ for scCell = {'small', 'large'}
         tc = testConfigs{tcIdx};
         sIdx = tc{1}; kIdx = tc{2}; desc = tc{3};
         fprintf('\n  %s | %s:\n', upper(scName5), desc);
-        fprintf('  Seed | BDTR (comp, R_task, R_time, CRI)       | STAR-Realloc (comp, R_task, R_time, CRI) | STAR-Full (comp, R_task, R_time, CRI)\n');
+        fprintf('  Seed | BDTR (comp, feasible, CRI) | STAR (comp, feasible, CRI)\n');
         for sd = testSeeds
             cfg5 = runs5(sd, sIdx, kIdx).cfg;
             origDir = pwd;
             cd(bdtrDir); clear sim; resB = sim(cfg5, 'bdtr'); cd(origDir);
-            clear sim; resR = sim(cfg5, 'star-realloc'); resF = sim(cfg5, 'star-realloc');
-            fprintf('  %4d | (%.4f, %.4f, %.4f, %.4f) | (%.4f, %.4f, %.4f, %.4f)     | (%.4f, %.4f, %.4f, %.4f)\n', ...
+            clear sim; resR = sim(cfg5, 'star-realloc');
+            fprintf('  %4d | (%.4f, %.4f, %.4f)      | (%.4f, %.4f, %.4f)\n', ...
                 sd, ...
-                resB.metrics.completionRate, resB.metrics.R_task, resB.metrics.R_time, resB.metrics.CRI, ...
-                resR.metrics.completionRate, resR.metrics.R_task, resR.metrics.R_time, resR.metrics.CRI, ...
-                resF.metrics.completionRate, resF.metrics.R_task, resF.metrics.R_time, resF.metrics.CRI);
+                resB.metrics.completionRate, resB.metrics.completionRateFeasible, resB.metrics.CRI, ...
+                resR.metrics.completionRate, resR.metrics.completionRateFeasible, resR.metrics.CRI);
         end
     end
 end
@@ -475,41 +484,6 @@ fprintf('====================================================================\n\
 end
 
 %% ======================= LOCAL HELPERS =======================
-
-function uavs = makeFleetLocal(cfg)
-n = numel(cfg.uav);
-uavs = repmat(struct('name','', 'position',[0 0 0], 'capabilities',{{}}, ...
-    'speed',0, 'assignedTask',0, 'queue',[]), 1, n);
-for i = 1:n
-    uavs(i).name         = cfg.uav(i).name;
-    uavs(i).position     = cfg.uav(i).position;
-    uavs(i).capabilities = cfg.uav(i).capabilities;
-    uavs(i).speed        = cfg.uav(i).speed;
-    uavs(i).assignedTask = 0;
-    uavs(i).queue        = [];
-end
-end
-
-function tasks = makeTaskSetLocal(cfg)
-n = numel(cfg.task);
-tasks = repmat(struct('name','', 'location',[0 0 0], 'requiredCap',{{}}, ...
-    'execTime',0, 'priority',1, 'deadline',Inf, 'assignedUAV',0, ...
-    'status','unassigned', 'atriskReason','', ...
-    'completeTime',NaN, 'arrivalTime',NaN, 'releaseTime',0), 1, n);
-for j = 1:n
-    tasks(j).name        = cfg.task(j).name;
-    tasks(j).location    = cfg.task(j).location;
-    tasks(j).requiredCap = cfg.task(j).requiredCap;
-    tasks(j).execTime    = cfg.task(j).execTime;
-    tasks(j).priority    = cfg.task(j).priority;
-    tasks(j).deadline    = cfg.task(j).deadline;
-    if isfield(cfg.task(j), 'releaseTime') && ~isempty(cfg.task(j).releaseTime)
-        tasks(j).releaseTime = cfg.task(j).releaseTime;
-    else
-        tasks(j).releaseTime = 0;
-    end
-end
-end
 
 function restoreWarn(w1, w2)
     warning(w1);

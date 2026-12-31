@@ -27,10 +27,9 @@ sp.traceRefine    = false;     % Optional: record Lambda trace in Phase C
 % ---- Override merging ----
 if nargin >= 1 && isstruct(overrides)
     fns = fieldnames(overrides);
-    removed = {'nu', 'kappa_s', 'theta_max', 'thresholdBlind', 'useOppCost'};
     for f = 1:numel(fns)
-        if ismember(fns{f}, removed)
-            error('star_params:removedOption', 'STAR option "%s" was removed.', fns{f});
+        if ~isfield(sp, fns{f})
+            error('star_params:unknownOption', 'Unknown STAR option "%s".', fns{f});
         end
         sp.(fns{f}) = overrides.(fns{f});
     end

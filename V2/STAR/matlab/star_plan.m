@@ -307,6 +307,8 @@ end
 
 % ================================================================
 % PHASE C: Lexicographic Schedule Refinement (Incremental Pair Caching)
+% Lexicographic priorities: unassigned task priority, queue-overload objective,
+% then makespan plus migration cost.
 % ================================================================
 refineTrace = struct('before', {}, 'after', {}, 'kind', {});
 if opts.enableRefine && N_K > 0
@@ -557,7 +559,7 @@ planLog.refineTrace = refineTrace;
         info_j = infos{j};
         n_j = info_j.n;
         c_j = info_j.c_i;
-        dL2 = double(n_j + c_j >= nomCap) - double(n_i + info_i.c_i > nomCap);
+        dL2 = double(n_j + c_j >= nomCap) - double(n_i + info_i.c_i > nomCap);  % queue-overload objective change
         if dL2 > 0
             return;
         end
@@ -757,7 +759,7 @@ planLog.refineTrace = refineTrace;
         L2 = 0;
         L3_make = 0;
         for ii = 1:N_U
-            L2 = L2 + max(0, infos{ii}.n + infos{ii}.c_i - nomCap);
+            L2 = L2 + max(0, infos{ii}.n + infos{ii}.c_i - nomCap);  % queue-overload objective
             L3_make = L3_make + infos{ii}.T_i;
         end
         lam = [L1, L2, L3_make + lambda_m_eff * L3_mig];

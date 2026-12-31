@@ -4,7 +4,7 @@
 
 - `V2/shared/config/experiment_config.m` — Single shared configuration for scenarios (`small`, `large`), attack strategies (`Random`, `Balanced`, `Direct`), interruption strengths (`[0.40, 0.55, 0.70]`), Monte Carlo settings (`Random`, `0.55`, `300` runs), seed rules, outcomes, and plot settings.
 - `V2/shared/generators/common_config.m` — Scenario builder (5/10 UAVs, 80/120 tasks, `includeTravel = true` @ 5 m/s, finite deadlines).
-- `V2/shared/generators/generate_attack_events.m` — Deterministic (seeded) attack event generator (`random`, `balanced`, `directed` over `[0.15, 0.60]` of `tEnd`).
+- `V2/shared/generators/generate_attack_events.m` — Deterministic (seeded) attack event generator (`random`, `balanced`, `directed` over the absolute interval `[67.5, 270]` s (mission horizon: 680 s)).
 - `V2/shared/generators/generate_datasets.m` — Generates read-only `.mat` datasets (`attack_small.mat`, `attack_large.mat`, `mc_small.mat`, `mc_large.mat`) into `V2/shared/datasets/` and verifies seeds `1:30` pairing across all 9 attack configurations.
 - `V2/BDTR/matlab/sim.m` — Unmodified BDTR Algorithm 1 implementation (`result = sim(cfg, 'bdtr')`).
 - `V2/BDTR/matlab/move_fleet_step.m`, `compute_paper_metrics.m`, `overload_params.m`, `stretched_exec.m` — Runtime helpers for `sim.m`.
@@ -31,11 +31,12 @@ plot_results("BDTR");
 
 ## 3. Decision Log
 
-- **Physics & Travel:** Travel is always enabled (`cfg.sim.includeTravel = true`, 5 m/s) with staggered finite deadlines (`83–452` s Small, `85–377` s Large).
+- **Physics & Travel:** Travel is always enabled (`cfg.sim.includeTravel = true`, 5 m/s) with staggered task releases and finite deadlines over a 680 s horizon: 40% of tasks are released at `t=0`, and the rest uniformly in `[0, 225]` s.
 - **Changes to Copied V1 Files (no algorithm logic altered):**
   - `V2/BDTR/matlab/move_fleet_step.m`: Removed the `paper_aligned` / `includeTravel` conditional branch (original V1 lines 18–25 and lines 36–39); 5 m/s geometric travel now executes unconditionally.
   - `V2/shared/generators/common_config.m`: Added `cfg.sim.includeTravel = true;  % 5 m/s` at line 167.
-  - `sim.m`, `compute_paper_metrics.m`, `overload_params.m`, `stretched_exec.m`, and `generate_attack_events.m` are unchanged from V1.
+  - `compute_paper_metrics.m`, `overload_params.m`, and `stretched_exec.m` are unchanged from V1.
+  - `sim.m` records failure causes and overload activity; `generate_attack_events.m` uses the absolute attack window.
 - **Outcomes & Labels:** Every task finishes in one of three mutually exclusive states (`completionRate + failedRate + unfinishedRate == 1`, asserted per run with tolerance `1e-9`):
   - `completionRate`: `"completed"`
   - `failedRate`: `"failed by deadline"`
@@ -47,9 +48,5 @@ plot_results("BDTR");
   1. `fig1_attack_heatmap.png` — Attack matrix heatmap (`completionRate` across 3 strategies $\times$ 3 strengths).
   2. `fig2_mc_distributions.png` — Monte Carlo completion rate distributions (`Random`, strength `0.55`, $n = 300$).
   3. `fig3_mc_metrics.png` — Monte Carlo completion rate, completion over feasible tasks, and deadline-miss rate (`nDeadlineMiss` / total tasks), plus CRI as a secondary panel: mean and 95% interval for Small and Large (Random, strength 0.55).
-     - **Printed Monte Carlo means (`n = 300`):**
-       - `CRI`: Small `0.6395` (`0.639506`), Large `0.5732` (`0.573182`)
-       - `R_time`: Small `0.6202` (`0.620230`), Large `0.5321` (`0.532086`)
-       - `R_task`: Small `0.6588` (`0.658781`), Large `0.6143` (`0.614279`)
   4. `fig4_cri_vs_attack.png` — Mean `CRI` vs. payload slots lost (`Small`: `3, 4, 6`; `Large`: `8, 10, 13`; strengths `0.40, 0.55, 0.70`) across `Random`, `Balanced`, and `Direct` with 95% $t$-interval (`df = 29`, `t = 2.04523`) and shared y-axis `[0.4, 0.8]`.
-     - **Caption:** Attacks are drawn across the timing window `[0.15, 0.60]` of the horizon, not applied one after another in time. `'Slots lost'` is the number of failed `(UAV, payload)` slots. `CRI` is affected by the queue-pruning artifact under `realistic_local`.
+     - **Caption:** Attacks are drawn across the timing window `[67.5, 270]` s, not applied one after another in time. `'Slots lost'` is the number of failed `(UAV, payload)` slots. `CRI` is affected by the queue-pruning artifact under `realistic_local`.

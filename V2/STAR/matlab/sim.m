@@ -15,14 +15,13 @@ if nargin < 3 || isempty(opts)
 end
 
 % v2-fixes: STAR = BDTR initial allocation + STAR recovery only.
-% STAR-Full and STAR-Init+BDTR-Realloc have been removed.
 if ~strcmpi(mode, 'star-realloc') && ~strcmpi(mode, 'star')
     error('sim:unknownMode', 'Expected mode "star-realloc", got "%s".', mode);
 end
 mode = 'star-realloc';
 defaultOpts = star_params(struct('initMode', 'bdtr', 'reallocMode', 'star'));
 
-% Merge user overrides (e.g. ablation flags); dropped by mistake when STAR-Full was removed.
+% Merge user overrides (e.g. ablation flags).
 fns = fieldnames(opts);
 for f = 1:numel(fns)
     defaultOpts.(fns{f}) = opts.(fns{f});
@@ -236,7 +235,7 @@ end
 %% ======================= BDTR FALLBACK ALLOCATION =======================
 
 function [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, taskIndices)
-% Exact copy of BDTR's initial allocation (for STAR-Realloc mode).
+% Exact copy of BDTR's initial allocation.
 if nargin < 3 || isempty(taskIndices)
     taskIndices = 1:numel(tasks);
 end

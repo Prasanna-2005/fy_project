@@ -47,8 +47,8 @@ end
 rngAlg = cfgExp.seeding.rngAlgorithm;
 
 fprintf('====================================================================================\n');
-fprintf('  GENERATING READ-ONLY DATASETS (travel: 5 m/s, window: [%.2f, %.2f])\n', ...
-    cfgExp.attack.timingWindow(1), cfgExp.attack.timingWindow(2));
+fprintf('  GENERATING READ-ONLY DATASETS (travel: 5 m/s, attack window: [%g, %g] s)\n', ...
+    cfgExp.attack.timingWindowSec(1), cfgExp.attack.timingWindowSec(2));
 fprintf('====================================================================================\n');
 
 % ---- Generate Attack Datasets (3 strategies x 3 strengths x 30 seeds per scenario) ----

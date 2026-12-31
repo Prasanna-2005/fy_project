@@ -1,7 +1,6 @@
 function summarize_ablations()
 % SUMMARIZE_ABLATIONS  v2-fixes: STAR component ablations (A3, A4, A5, A7) vs STAR.
-%   STAR = BDTR initial allocation + STAR recovery (star-realloc). STAR-Full and
-%   STAR-Init+BDTR-Realloc were removed, so this summary compares only
+%   STAR = BDTR initial allocation + STAR recovery (star-realloc). This summary compares
 %   BDTR, STAR, and the ablation variants.
 %   Ablations use the Attack dataset, 3 strategies x strengths {0.55, 0.70}
 %   x 30 seeds = 180 paired runs per scenario per variant.
