@@ -1,7 +1,7 @@
 function run_heldout_study(algo, scenario)
 % RUN_HELDOUT_STUDY  Monte Carlo setting (Random, 55%) on seeds never used before.
 %   run_heldout_study()               every part, one after another
-%   run_heldout_study(algo, scenario) one part; algo is 'BDTR' or 'STAR'
+%   run_heldout_study(algo, scenario) one part; algo is 'BDTR', 'STAR', 'GREEDY' or 'GREEDY-FLEET'
 %
 %   Why: STAR's components were chosen from ablations on attack seeds 1-30, and
 %   Monte Carlo seeds 1001-1300 were viewed during development. Seeds 2001-2100
@@ -9,7 +9,7 @@ function run_heldout_study(algo, scenario)
 %   Writes V2/studies/heldout_seeds/results/runs_<algo>_<scenario>.csv.
 
 if nargin == 0
-    for a = {'BDTR', 'STAR'}
+    for a = {'BDTR', 'STAR', 'GREEDY', 'GREEDY-FLEET'}
         for s = {'small', 'large'}
             run_heldout_study(a{1}, s{1});
         end

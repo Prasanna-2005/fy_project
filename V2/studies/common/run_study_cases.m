@@ -1,7 +1,8 @@
 function T = run_study_cases(items, algo, window, withOwnMetrics)
 % RUN_STUDY_CASES  Run saved cases for one method and return one row per run.
 %   items:  struct array in the format of V2/shared/datasets/*.mat ('runs')
-%   algo:   'BDTR', 'STAR' or 'NONE' (do-nothing reference)
+%   algo:   'BDTR', 'STAR', 'NONE' (do-nothing reference), 'GREEDY', 'GREEDY-FLEET',
+%           or 'STAR-PERIODIC' (STAR's planner in greedy_sim, for cfg.replanEverySec)
 %   window: attack window in seconds, copied into the output
 %   withOwnMetrics: optional, default false. Adds this project's own scores under
 %           clear names (used only by V2/studies/own_metrics/).
@@ -16,8 +17,9 @@ bdtrDir = fullfile(v2Dir, 'BDTR', 'matlab');
 starDir = fullfile(v2Dir, 'STAR', 'matlab');
 warnState = warning('off', 'MATLAB:dispatcher:nameConflict');
 restoreWarn = onCleanup(@() warning(warnState)); %#ok<NASGU>
-addpath(fullfile(v2Dir, 'shared', 'metrics'), fullfile(v2Dir, 'demo', 'matlab'), '-end');
-if strcmp(algo, 'STAR')
+addpath(fullfile(v2Dir, 'shared', 'metrics'), fullfile(v2Dir, 'demo', 'matlab'), ...
+    fullfile(v2Dir, 'GREEDY', 'matlab'), '-end');
+if startsWith(algo, 'STAR')
     useDir = starDir; otherDir = bdtrDir;
 else
     useDir = bdtrDir; otherDir = starDir;
@@ -36,6 +38,9 @@ for r = 1:n
     switch algo
         case 'BDTR', res = sim(cfg, 'bdtr');         m = res.metrics;
         case 'STAR', res = sim(cfg, 'star-realloc'); m = res.metrics;
+        case 'GREEDY', res = greedy_sim(cfg, 'greedy');              m = res.metrics;
+        case 'GREEDY-FLEET', res = greedy_sim(cfg, 'greedy-fleet');  m = res.metrics;
+        case 'STAR-PERIODIC', res = greedy_sim(cfg, 'star');         m = res.metrics;
         case 'NONE', res = do_nothing_sim(cfg);      m = basicMetrics(res, cfg);
         otherwise,   error('run_study_cases:badAlgo', 'Unknown algo "%s".', algo);
     end
@@ -57,7 +62,7 @@ for r = 1:n
         if isfield(m, shared{f}), row.(shared{f}) = m.(shared{f}); else, row.(shared{f}) = NaN; end
     end
     row.unfinishedRate = unfinished;
-    if strcmp(algo, 'STAR')
+    if isfield(m, 'solver_ms_median')
         row.solver_ms_median = m.solver_ms_median;
         row.solver_ms_p95 = m.solver_ms_p95;
         row.screened_count = m.screened_count;
