@@ -8,7 +8,8 @@ The sims are unchanged unless `cfg.logTrace = true`. Logging is off by default. 
 
 - MATLAB R2026a (`C:\Program Files\MATLAB\R2026a\bin\matlab.exe`, or set `MATLAB_EXE`)
 - [uv](https://docs.astral.sh/uv/) to create the private Python 3.12 environment
-- A browser with WebGL. Three.js is bundled under `V2/demo/web/vendor/`, so the page does not need a CDN.
+- Node.js 24 and npm, to install and build the frontend in `V2/demo/frontend/`
+- A browser with WebGL. Three.js is bundled with the frontend, so the page does not need a CDN.
 
 Do **not** install demo packages into the global Python. MATLAB R2026a Engine supports Python 3.9–3.13, so the demo uses its own 3.12 venv at `V2/demo/.venv`.
 
@@ -28,6 +29,16 @@ If the local Engine folder cannot be installed, use the pinned package:
 uv pip install --python V2/demo/.venv/Scripts/python.exe matlabengine==26.1.1
 ```
 
+Frontend packages stay inside `V2/demo/frontend/`:
+
+```powershell
+cd V2/demo/frontend
+npm install
+npm run build
+```
+
+`start.ps1` builds the frontend automatically if `V2/demo/frontend/dist` is missing.
+
 ## Start
 
 ```powershell
@@ -43,7 +54,7 @@ Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 1. **Setup.** Click the ground to add drones or tasks. Click an object to edit payloads, exec time, priority, release, or deadline. Delete from the left panel. Schedule payload failures as “drone X loses payload Y at time T”.
 2. **Demo preset.** Turn on **Demo preset**, optionally change the seed, pick a method, and press **Run**. The preset always builds 5 drones and 25 tasks (some released at t = 0) with two payload failures. The same seed rebuilds the same scene.
 3. **Method.** BDTR, STAR, or **Both** (split screen, same scenario, shared playback clock).
-4. **Saved replay.** **Load saved replay** plays a log JSON from disk, including `V2/demo/web/samples/seed7-both.json`, without running a new simulation.
+4. **Saved replay.** **Load replay** plays a log JSON from disk, including `V2/demo/frontend/public/samples/seed7-both.json`, without running a new simulation. The built page can also load that sample from `/samples/seed7-both.json`.
 5. **Playback.** Play/pause, speed 0.5x–8x, timeline scrubber, orbit/zoom. Hover a drone to see its queue, or a task to see its payload, deadline, and state. A payload loss draws a red pulse and a persistent badge on that UAV, plus a red mark on the timeline. A short amber arrow appears when a task is reassigned.
 
 Live counters per method: completed, deadline missed, impossible, unfinished, reassignments, mid-mission assignments, recovery assignments, and unassigned. At the end of the horizon the completion percentage is shown. Completion values are the metrics MATLAB returned for that run (`nCompleted`, `nDeadlineMiss`, `nImpossible`, `nUnfinished`, `completionRate`). The demo horizon is capped at 250 s. Impossible is a static feasibility bound: a task not marked impossible can still miss its deadline under contention.
@@ -104,9 +115,10 @@ Scenario JSON sent from the browser uses the same names as the sim `cfg`: UAV `p
 | `V2/demo/matlab/demo_trace_append.m` | Read-only per-tick snapshot |
 | `V2/demo/matlab/demo_validate_logging.m` | Logging on vs off metric check |
 | `V2/demo/server/app.py` | Flask server |
-| `V2/demo/web/` | HTML / CSS / JS |
-| `V2/demo/web/samples/seed7-both.json` | Saved seed-7 Both replay for presentation backup |
-| `V2/demo/web/vendor/three/` | Three.js 0.160.1 and OrbitControls, bundled for offline use |
+| `V2/demo/frontend/` | Vite + React frontend source |
+| `V2/demo/frontend/dist/` | Built UI served at `/` |
+| `V2/demo/frontend/public/samples/seed7-both.json` | Saved seed-7 Both replay for presentation backup |
+| `V2/demo/web/` | Previous HTML / CSS / JS UI, kept until the new frontend reaches feature parity |
 
 Opt-in hooks live in `V2/BDTR/matlab/sim.m` and `V2/STAR/matlab/sim.m`. They only run when `cfg.logTrace` is true.
 
@@ -123,5 +135,5 @@ This runs Monte Carlo Small/Large seed 1001 and Attack Small/Large seed 1 (Rando
 
 - The demo must be started with `V2/demo/.venv` (Python 3.12). Global Python 3.14 cannot load the R2026a MATLAB Engine.
 - If the Engine is unavailable, each run starts `matlab -batch`, which is slower.
-- The browser never re-simulates. If a live MATLAB run is unavailable, **Load saved replay** can play `V2/demo/web/samples/seed7-both.json` or another saved log JSON.
+- The browser never re-simulates. If a live run is unavailable, **Load replay** can play `V2/demo/frontend/public/samples/seed7-both.json` or another saved log JSON.
 - Impossible-task colouring uses the shared data-only classifier, which is an optimistic bound (see the BDTR/STAR READMEs).

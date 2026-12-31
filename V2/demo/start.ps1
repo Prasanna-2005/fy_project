@@ -2,6 +2,8 @@
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $python = Join-Path $here ".venv\Scripts\python.exe"
+$frontend = Join-Path $here "frontend"
+$distIndex = Join-Path $frontend "dist\index.html"
 
 if (-not (Test-Path $python)) {
     Write-Host "The demo virtual environment is missing: $python"
@@ -13,6 +15,28 @@ if (-not (Test-Path $python)) {
     Write-Host "If the local Engine install fails:"
     Write-Host "  uv pip install --python V2/demo/.venv/Scripts/python.exe matlabengine==26.1.1"
     exit 1
+}
+
+if (-not (Test-Path $distIndex)) {
+    $npm = Get-Command npm -ErrorAction SilentlyContinue
+    if (-not $npm) {
+        Write-Host "The frontend build is missing: $distIndex"
+        Write-Host "Install Node.js, then from V2/demo/frontend run: npm install; npm run build"
+        exit 1
+    }
+    Write-Host "Frontend build missing. Installing packages and building V2/demo/frontend..."
+    Push-Location $frontend
+    try {
+        if (-not (Test-Path (Join-Path $frontend "node_modules"))) {
+            npm install
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        npm run build
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+    finally {
+        Pop-Location
+    }
 }
 
 $matlabRoot = "C:\Program Files\MATLAB\R2026a"

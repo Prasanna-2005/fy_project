@@ -26,6 +26,7 @@ LOGGER = logging.getLogger("demo_server")
 
 DEMO_DIR = Path(__file__).resolve().parents[1]
 WEB_DIR = DEMO_DIR / "web"
+FRONTEND_DIST = DEMO_DIR / "frontend" / "dist"
 MATLAB_DIR = DEMO_DIR / "matlab"
 RUNS_DIR = DEMO_DIR / "runs"
 DEFAULT_MATLAB = Path(r"C:\Program Files\MATLAB\R2026a\bin\matlab.exe")
@@ -37,7 +38,7 @@ DEMO_T_END_MAX = 250
 UI_TIMEOUT_ERROR = "Mission simulation timed out."
 UI_FAIL_ERROR = "Mission simulation failed. See the server log for details."
 
-app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="")
+app = Flask(__name__, static_folder=None)
 
 _engine_lock = threading.Lock()
 _engine: Any = None
@@ -197,10 +198,33 @@ def run_matlab(scenario: dict[str, Any], method: str) -> dict[str, Any]:
     return log
 
 
+def ui_root() -> Path:
+    """Prefer the built React frontend; fall back to the legacy web UI."""
+    if (FRONTEND_DIST / "index.html").is_file():
+        return FRONTEND_DIST
+    return WEB_DIR
+
+
 @app.get("/")
 def index() -> Any:
     """Serve the demo page."""
-    return send_from_directory(WEB_DIR, "index.html")
+    return send_from_directory(ui_root(), "index.html")
+
+
+@app.get("/<path:filename>")
+def ui_file(filename: str) -> Any:
+    """Serve built frontend assets, with a fallback to the legacy web UI."""
+    root = ui_root().resolve()
+    candidate = (root / filename).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError:
+        return ("Not found", 404)
+    if candidate.is_file():
+        return send_from_directory(root, filename)
+    if root == FRONTEND_DIST.resolve():
+        return send_from_directory(root, "index.html")
+    return ("Not found", 404)
 
 
 @app.get("/api/status")
