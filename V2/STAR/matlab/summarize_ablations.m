@@ -1,78 +1,78 @@
-function summarize_ablations()
-% SUMMARIZE_ABLATIONS  v2-fixes: STAR component ablations (A3, A4, A5, A7) vs STAR.
-%   STAR = BDTR initial allocation + STAR recovery (star-realloc). This summary compares
-%   BDTR, STAR, and the ablation variants.
-%   Ablations use the Attack dataset, 3 strategies x strengths {0.55, 0.70}
-%   x 30 seeds = 180 paired runs per scenario per variant.
-%   Writes STAR/results/ablations/star_ablation_summary.csv and prints tables.
-%   Feasible completion uses the shared data-only definition in V2/shared/metrics/classify_failures.m.
+function S = summarize_ablations()
+% SUMMARIZE_ABLATIONS  STAR component ablations (A3, A4, A5, A7) compared with full STAR.
+%   Ablations use the Attack dataset: 3 strategies x strengths {0.55, 0.70} x 30 seeds
+%   = 180 paired runs per scenario per variant.
 %
-%   "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
-%   required payload could finish the task if it had nothing else to do, flying straight from
-%   its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are
-%   excluded, so the feasible denominator is as large as possible. Feasible completion
-%   therefore means completion over tasks that were not provably impossible, not completion
-%   over truly achievable tasks. This definition is identical for both algorithms, and raw
-%   completion remains the headline metric.
+%   Statistics: the six cases with the same seed share the same tasks, so the 180
+%   rows are not independent. Differences are first averaged within each seed; the
+%   Wilcoxon signed-rank test, the 95% t interval and Cohen's dz then use the 30 seed
+%   means. pHolm corrects for all 8 tests (4 variants x 2 scenarios).
+%   pRow is the Wilcoxon test on the 180 rows, shown only for comparison.
+%
+%   Writes STAR/results/ablations/star_ablation_summary_wilcoxon.csv. The older
+%   star_ablation_summary.csv (sign test on 180 rows) is left as it is.
+%   Feasible completion uses V2/shared/metrics/classify_failures.m.
 
+T_CRIT_DF29 = 2.045230;   % two-sided 95%, 30 seeds
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));
+ablDir  = fullfile(rootDir, 'STAR', 'results', 'ablations');
 
-TbA = readtable(fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs.csv'), 'TextType', 'string');
 TrA = readtable(fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv'), 'TextType', 'string');
-ablPath = fullfile(rootDir, 'STAR', 'results', 'ablations', 'star_ablation_runs.csv');
-Tab = readtable(ablPath, 'TextType', 'string');
+Tab = readtable(fullfile(ablDir, 'star_ablation_runs.csv'), 'TextType', 'string');
+TrA = TrA(abs(TrA.strength - 0.55) < 1e-9 | abs(TrA.strength - 0.70) < 1e-9, :);
 
 variants = {'A3_no_chains', 'A4_no_displace', 'A5_no_refine', 'A7_affected_only_screen'};
-inSub = @(T) abs(T.strength - 0.55) < 1e-9 | abs(T.strength - 0.70) < 1e-9;
-key = @(T) strcat(T.scenario, '|', T.strategy_code, '|', string(T.strength), '|', string(T.seed));
-
-fprintf('\n  Ablation rows: %d | variants: %s\n', height(Tab), strjoin(unique(Tab.variant)', ', '));
-
+keys = {'seed', 'strategy_code', 'strength'};
 rows = {};
-fprintf('\n  %-8s %-24s | %7s | %7s | %8s | %8s | %8s | %-11s | %-11s | %9s | %8s\n', ...
-    'Scenario', 'Variant', 'Comp%', 'STAR%', 'dComp pp', 'dFeas pp', 'dCRI', 'W/L/T comp', 'W/L/T CRI', 'sign p', 'solv ms');
 for sc = ["small", "large"]
-    mR = strcmpi(TrA.scenario, sc) & inSub(TrA);
-    Tref = sortrows(TrA(mR, :), {'strategy_code', 'strength', 'seed'});
-    mB = strcmpi(TbA.scenario, sc) & inSub(TbA);
-    Tbd = sortrows(TbA(mB, :), {'strategy_code', 'strength', 'seed'});
-    fprintf('  [%s] BDTR comp %.2f%% | STAR comp %.2f%% (feasible %.2f%%) | n=%d\n', upper(sc), ...
-        100 * mean(Tbd.completionRate), 100 * mean(Tref.completionRate), 100 * mean(Tref.completionRateFeasible), height(Tref));
+    ref = sortrows(TrA(TrA.scenario == sc, :), keys);
     for vi = 1:numel(variants)
-        vn = variants{vi};
-        mV = strcmpi(Tab.variant, vn) & strcmpi(Tab.scenario, sc);
-        Tv = sortrows(Tab(mV, :), {'strategy_code', 'strength', 'seed'});
-        assert(height(Tv) == height(Tref), 'Row mismatch %s/%s', vn, sc);
-        assert(isequal(key(Tv), key(Tref)), 'Pairing mismatch %s/%s', vn, sc);
-        dC = (Tv.completionRate - Tref.completionRate) * 100;
-        dF = (Tv.completionRateFeasible - Tref.completionRateFeasible) * 100;
-        dR = Tv.CRI - Tref.CRI;
-        w = sum(dC > 1e-9); l = sum(dC < -1e-9); t = sum(abs(dC) <= 1e-9);
-        wc = sum(dR > 1e-12); lc = sum(dR < -1e-12); tc = numel(dR) - wc - lc;
-        p = signTest(w, l);
-        fprintf('  %-8s %-24s | %7.2f | %7.2f | %+8.2f | %+8.2f | %+8.4f | %3d/%3d/%3d | %3d/%3d/%3d | %9.2e | %8.1f\n', ...
-            sc, vn, 100 * mean(Tv.completionRate), 100 * mean(Tref.completionRate), mean(dC), mean(dF), mean(dR), ...
-            w, l, t, wc, lc, tc, p, median(Tv.solver_ms_median));
-        rows(end+1, :) = {char(sc), vn, 100 * mean(Tv.completionRate), 100 * mean(Tref.completionRate), mean(dC), mean(dF), mean(dR), ...
-            w, l, t, wc, lc, tc, p, median(Tv.solver_ms_median)}; %#ok<AGROW>
+        v = sortrows(Tab(Tab.variant == variants{vi} & Tab.scenario == sc, :), keys);
+        assert(height(v) == 180 && isequal(v(:, keys), ref(:, keys)), 'Pairing mismatch %s/%s', variants{vi}, sc);
+        d  = 100 * (v.completionRate - ref.completionRate);
+        ds = splitapply(@mean, d, findgroups(v.seed));
+        n  = numel(ds);
+        half = T_CRIT_DF29 * std(ds) / sqrt(n);
+        rows(end + 1, :) = {sc, string(variants{vi}), 100 * mean(v.completionRate), 100 * mean(ref.completionRate), ...
+            mean(ds), mean(ds) - half, mean(ds) + half, mean(ds) / std(ds), ...
+            sum(ds > 1e-9), sum(abs(ds) <= 1e-9), sum(ds < -1e-9), wilcoxonSignedRank(ds), NaN, wilcoxonSignedRank(d), ...
+            100 * mean(v.completionRateFeasible - ref.completionRateFeasible), mean(v.CRI - ref.CRI), ...
+            median(v.solver_ms_median)}; %#ok<AGROW>
     end
 end
-S = cell2table(rows, 'VariableNames', {'scenario', 'variant', 'completionPct', 'starCompletionPct', 'dCompletion_pp', ...
-    'dCompletionFeasible_pp', 'dCRI', 'compWins', 'compLosses', 'compTies', 'criWins', 'criLosses', 'criTies', 'signTestP', 'solverMsMedian'});
-writetable(S, fullfile(rootDir, 'STAR', 'results', 'ablations', 'star_ablation_summary.csv'));
-fprintf('\nSaved summary CSV.\n');
+S = cell2table(rows, 'VariableNames', {'scenario', 'variant', 'completionPct', 'starCompletionPct', ...
+    'dCompletion_pp', 'ciLow_pp', 'ciHigh_pp', 'cohenDz', 'seedsBetter', 'seedsTied', 'seedsWorse', ...
+    'pSeed', 'pHolm', 'pRow', 'dCompletionFeasible_pp', 'dCompletionTimeliness', 'solverMsMedian'});
+
+[p, ord] = sort(S.pSeed);
+S.pHolm(ord) = min(1, cummax(p .* (numel(p):-1:1)'));
+
+fprintf('\n  STAR ablations: variant minus full STAR (negative = the component helps)\n');
+fprintf('  %-6s %-24s | %8s | %-16s | %6s | %9s | %9s | %9s\n', ...
+    'Scen', 'Variant', 'dComp pp', '95% CI', 'dz', 'p (seed)', 'p (Holm)', 'p (rows)');
+for r = 1:height(S)
+    fprintf('  %-6s %-24s | %+8.2f | [%+6.2f, %+6.2f] | %+6.2f | %9.2e | %9.2e | %9.2e\n', S.scenario(r), S.variant(r), ...
+        S.dCompletion_pp(r), S.ciLow_pp(r), S.ciHigh_pp(r), S.cohenDz(r), S.pSeed(r), S.pHolm(r), S.pRow(r));
+end
+outFile = fullfile(ablDir, 'star_ablation_summary_wilcoxon.csv');
+writetable(S, outFile);
+fprintf('  Wrote %s\n', outFile);
 end
 
-function p = signTest(w, l)
-% Two-sided exact sign test on discordant pairs.
-n = w + l;
-if n == 0
-    p = 1;
-    return;
-end
-k = min(w, l);
-i = 0:k;
-c = sum(exp(gammaln(n + 1) - gammaln(i + 1) - gammaln(n - i + 1) - n * log(2)));
-p = min(1, 2 * c);
+function p = wilcoxonSignedRank(d)
+% Two-sided Wilcoxon signed-rank test: zeros dropped, average ranks for ties,
+% tie-corrected normal approximation with continuity correction.
+d = d(abs(d) > 1e-9);
+n = numel(d);
+if n == 0, p = 1; return; end
+a = round(abs(d), 9);
+[u, ~, g] = unique(a);
+cnt = accumarray(g, 1, [numel(u), 1]);
+lastRank = cumsum(cnt);
+rk = lastRank(g) - (cnt(g) - 1) / 2;
+wPlus = sum(rk(d > 0));
+varW = (n * (n + 1) * (2 * n + 1) - 0.5 * sum(cnt .^ 3 - cnt)) / 24;
+z = max(0, abs(wPlus - n * (n + 1) / 4) - 0.5) / sqrt(varW);
+p = erfc(z / sqrt(2));
 end
