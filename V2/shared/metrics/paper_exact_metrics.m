@@ -1,6 +1,7 @@
-function pe = paper_exact_metrics(result, cfg)
+function [pe, qLen] = paper_exact_metrics(result, cfg)
 % PAPER_EXACT_METRICS  Zeng et al. (IEEE Systems Journal, 2026) Eqs. 1-7.
-%   pe = paper_exact_metrics(result, cfg)
+%   [pe, qLen] = paper_exact_metrics(result, cfg)
+%   qLen is the queue length of every UAV at every tick (uint8, ticks x UAVs).
 %   result must come from a run with cfg.logTrace = true, because Eqs. 1-4 and 6
 %   need the queue length of every UAV at every tick. Read-only: this function
 %   does not affect any simulation decision.
@@ -24,7 +25,8 @@ function pe = paper_exact_metrics(result, cfg)
 %     "steady state"      first tick, not before the last failure, from which Theta
 %                  stays constant for W seconds. W = 10 s; 5 s and 20 s also saved.
 %     T_recover = 0 when Theta never drops.
-%   Omega is 0/1 (no priority weights) and R_task is not capped, as printed.
+%   Omega is 0/1 (no priority weights) and R_task is not capped, as printed. It can
+%   exceed 1, because a salvaged task counts 1 + gamma. See README.md in this folder.
 
 STEADY_WINDOWS_SEC = [10, 5, 20];   % first entry is the primary value
 TOL = 1e-12;
@@ -38,11 +40,11 @@ tEnd = cfg.sim.tEnd;
 % ---- Swarm throughput Theta(t), Eqs. 1-4 ----
 nTicks = tr.n;
 nU = numel(tr.queue{1});
-qLen = zeros(nTicks, nU);
+qLen = zeros(nTicks, nU, 'uint8');
 for k = 1:nTicks
     qLen(k, :) = cellfun(@numel, tr.queue{k});
 end
-vBase = 1 / max(1, max(qLen(1, :)));
+vBase = 1 / max(1, double(max(qLen(1, :))));
 eta = ones(nTicks, nU);
 eta(qLen > cfg.bdtr.nominalCapacity) = cfg.bdtr.delta;
 theta = sum(vBase * eta .* (qLen > 0), 2);
@@ -58,8 +60,8 @@ pe.meanExecTime = mean([result.tasks.execTime]);
 
 if isempty(failTimes)
     pe.nSalvaged = 0;
-    pe.R_task_eq5 = nCompleted / nT;
-    pe.R_time_eq6 = 1; pe.CRI_eq7 = cfg.bdtr.alpha * pe.R_task_eq5 + (1 - cfg.bdtr.alpha);
+    pe.R_task = nCompleted / nT;
+    pe.R_time = 1; pe.CRI = cfg.bdtr.alpha * pe.R_task + (1 - cfg.bdtr.alpha);
     pe.T_recover = 0; pe.T_recover_w5 = 0; pe.T_recover_w20 = 0;
     pe.thetaDropped = 0; pe.tFirstFail = NaN;
     pe.thetaPreFail = NaN; pe.thetaMeanPostFail = NaN; pe.thetaAtFailures = "";
@@ -93,9 +95,9 @@ pm = compute_paper_metrics(result.tasks, result.events, cfg, tEnd);
 span = tEnd - tFirst;
 
 pe.nSalvaged  = pm.nSalvaged;
-pe.R_task_eq5 = (nCompleted + cfg.bdtr.gamma * pm.nSalvaged) / nT;
-pe.R_time_eq6 = 1 - T(1) / span;
-pe.CRI_eq7    = cfg.bdtr.alpha * pe.R_task_eq5 + (1 - cfg.bdtr.alpha) * pe.R_time_eq6;
+pe.R_task = (nCompleted + cfg.bdtr.gamma * pm.nSalvaged) / nT;
+pe.R_time = 1 - T(1) / span;
+pe.CRI    = cfg.bdtr.alpha * pe.R_task + (1 - cfg.bdtr.alpha) * pe.R_time;
 pe.T_recover = T(1); pe.T_recover_w5 = T(2); pe.T_recover_w20 = T(3);
 pe.thetaDropped = double(~isempty(kDrop));
 pe.tFirstFail = tFirst;

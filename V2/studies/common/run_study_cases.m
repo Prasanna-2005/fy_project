@@ -1,12 +1,15 @@
-function T = run_study_cases(items, algo, window)
+function T = run_study_cases(items, algo, window, withOwnMetrics)
 % RUN_STUDY_CASES  Run saved cases for one method and return one row per run.
 %   items:  struct array in the format of V2/shared/datasets/*.mat ('runs')
 %   algo:   'BDTR', 'STAR' or 'NONE' (do-nothing reference)
 %   window: attack window in seconds, copied into the output
-%   Columns: the main result columns, followed by the exact BDTR-paper metrics
-%   from V2/shared/metrics/paper_exact_metrics.m. Writes no files.
+%   withOwnMetrics: optional, default false. Adds this project's own scores under
+%           clear names (used only by V2/studies/own_metrics/).
+%   Columns: the main result columns, with R_task, R_time and CRI as the BDTR
+%   paper's Eqs. 5-7, plus the values behind them. Writes no files.
 %   Use one MATLAB process per method: both methods have a function named sim.
 
+if nargin < 4, withOwnMetrics = false; end
 studiesDir = fileparts(fileparts(mfilename('fullpath')));
 v2Dir   = fileparts(studiesDir);
 bdtrDir = fullfile(v2Dir, 'BDTR', 'matlab');
@@ -47,8 +50,7 @@ for r = 1:n
         'instance_seed', item.instanceSeed, 'attack_seed', item.attackSeed, ...
         'timing_window_min_s', window(1), 'timing_window_max_s', window(2));
     shared = {'feasibilityRate', 'completionRate', 'failedRate', 'reallocationCount', ...
-        'preemptionCount', 'meanCompletionTime', 'R_task', 'R_time', 'CRI', 'throughputRecovery', ...
-        'meanPostCompTime', 'R_time_legacy', 'CRI_legacy', 'overloadExecSteps', 'overloadUavSteps', ...
+        'preemptionCount', 'meanCompletionTime', 'overloadExecSteps', 'overloadUavSteps', ...
         'overloadActivations', 'nCompleted', 'nImpossible', 'nDeadlineMiss', 'nUnfinished', ...
         'completionRateFeasible'};
     for f = 1:numel(shared)
@@ -65,12 +67,21 @@ for r = 1:n
     for f = fieldnames(pe)'
         row.(f{1}) = pe.(f{1});
     end
+    if withOwnMetrics
+        row.priorityCompletionScore = m.R_task;
+        row.completionTimeScore = m.R_time;
+        row.completionTimelinessScore = m.CRI;
+        row.salvageFraction = m.throughputRecovery;
+        row.meanPostCompTime = m.meanPostCompTime;
+        row.queueRecoveryScore = m.R_time_legacy;
+        row.queueCompositeScore = m.CRI_legacy;
+    end
     rows{r} = struct2table(row);
     if mod(r, 60) == 0 || r == n
         fprintf('  [%s | %s] %d/%d (%.0f s)\n', algo, item.scenario, r, n, toc(t0));
     end
 end
-T = add_metric_aliases(vertcat(rows{:}));
+T = vertcat(rows{:});
 end
 
 function m = basicMetrics(res, cfg)

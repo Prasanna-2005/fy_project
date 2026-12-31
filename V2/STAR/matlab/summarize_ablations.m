@@ -9,8 +9,8 @@ function S = summarize_ablations()
 %   means. pHolm corrects for all 8 tests (4 variants x 2 scenarios).
 %   pRow is the Wilcoxon test on the 180 rows, shown only for comparison.
 %
-%   Writes STAR/results/ablations/star_ablation_summary_wilcoxon.csv. The older
-%   star_ablation_summary.csv (sign test on 180 rows) is left as it is.
+%   dCRI is the change in the BDTR paper's Eq. 7.
+%   Writes STAR/results/ablations/star_ablation_summary_wilcoxon.csv.
 %   Feasible completion uses V2/shared/metrics/classify_failures.m.
 
 T_CRIT_DF29 = 2.045230;   % two-sided 95%, 30 seeds
@@ -43,7 +43,7 @@ for sc = ["small", "large"]
 end
 S = cell2table(rows, 'VariableNames', {'scenario', 'variant', 'completionPct', 'starCompletionPct', ...
     'dCompletion_pp', 'ciLow_pp', 'ciHigh_pp', 'cohenDz', 'seedsBetter', 'seedsTied', 'seedsWorse', ...
-    'pSeed', 'pHolm', 'pRow', 'dCompletionFeasible_pp', 'dCompletionTimeliness', 'solverMsMedian'});
+    'pSeed', 'pHolm', 'pRow', 'dCompletionFeasible_pp', 'dCRI', 'solverMsMedian'});
 
 [p, ord] = sort(S.pSeed);
 S.pHolm(ord) = min(1, cummax(p .* (numel(p):-1:1)'));
