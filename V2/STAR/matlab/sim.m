@@ -50,6 +50,14 @@ D_dist = sqrt(dx_all.^2 + dy_all.^2 + dz_all.^2);
 
 events = struct('time', {}, 'taskIdx', {}, 'oldUAV', {}, 'newUAV', {}, 'trigger', {}, 'reason', {});
 overload_counter('reset'); % v2-fixes: logging only
+
+% Opt-in demo trace (cfg.logTrace). Off by default; does not affect decisions.
+traceOn = isfield(cfg, 'logTrace') && ~isempty(cfg.logTrace) && logical(cfg.logTrace);
+trace = [];
+if traceOn
+    addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'demo', 'matlab'), '-end');
+end
+
 solverTimes = [];  % milliseconds per PLAN call
 totalScreened = 0;
 totalDisplaced = 0;
@@ -143,6 +151,10 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
     end
 
     [uavs, tasks] = moveFleet(uavs, tasks, t, cfg.sim.dt, cfg);
+
+    if traceOn
+        trace = demo_trace_append(trace, t, uavs, tasks);
+    end
 end
 
 result.uavs     = uavs;
@@ -151,6 +163,9 @@ result.events   = events;
 result.metrics  = computeMissionMetrics(uavs, tasks, events, cfg, solverTimes, totalScreened, totalDisplaced);
 result.strategy = mode;
 result.solverTimes = solverTimes;
+if traceOn
+    result.trace = trace;
+end
 if opts.traceRefine
     result.refineTraces = refineTraces;
 end
