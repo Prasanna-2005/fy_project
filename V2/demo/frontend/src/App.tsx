@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { DroneMark } from "@/components/DroneMark";
+import { Legend } from "@/components/Legend";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -514,18 +515,7 @@ export function App() {
               </div>
               <div className="border-t border-border p-3">
                 <h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Legend</h3>
-                <ul className="space-y-1 text-xs">
-                  <li>Waiting</li>
-                  <li>Assigned</li>
-                  <li>In progress</li>
-                  <li>Done</li>
-                  <li>Deadline missed</li>
-                  <li title="Static feasibility bound: may still miss its deadline under contention">Impossible</li>
-                  <li>UAV</li>
-                  <li>Payload lost</li>
-                  <li>Reassignment</li>
-                </ul>
-                <p className="mt-2 text-[11px] text-muted-foreground">Tasks not marked impossible can still miss their deadlines.</p>
+                <Legend />
               </div>
             </>
           ) : (
