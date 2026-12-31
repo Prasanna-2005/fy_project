@@ -33,6 +33,9 @@ HOST = "127.0.0.1"
 PORT = 8765
 MATLAB_TIMEOUT_SEC = 300
 ENGINE_TIMEOUT_SEC = 300
+DEMO_T_END_MAX = 250
+UI_TIMEOUT_ERROR = "Mission simulation timed out."
+UI_FAIL_ERROR = "Mission simulation failed. See the server log for details."
 
 app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="")
 
@@ -230,15 +233,55 @@ def run_scenario() -> Any:
     if not scenario.get("uavs") or not scenario.get("tasks"):
         return jsonify({"error": "Add at least one drone and one task."}), 400
 
+    horizon_error = validate_demo_horizon(scenario)
+    if horizon_error:
+        return jsonify({"error": horizon_error}), 400
+
     try:
         log = run_matlab(scenario, method)
     except subprocess.TimeoutExpired:
-        LOGGER.exception("MATLAB timed out")
-        return jsonify({"error": "MATLAB timed out."}), 504
-    except Exception as exc:  # noqa: BLE001
+        LOGGER.exception("Mission simulation timed out")
+        return jsonify({"error": UI_TIMEOUT_ERROR}), 504
+    except Exception:  # noqa: BLE001
         LOGGER.exception("Run failed")
-        return jsonify({"error": str(exc)}), 500
+        return jsonify({"error": UI_FAIL_ERROR}), 500
     return jsonify(log)
+
+
+def validate_demo_horizon(scenario: dict[str, Any]) -> str | None:
+    """Reject demo requests whose times exceed the 250 s cap."""
+    t_end = scenario.get("tEnd", DEMO_T_END_MAX)
+    try:
+        t_end_val = float(t_end)
+    except (TypeError, ValueError):
+        return "Mission horizon must be a number of seconds."
+    if t_end_val > DEMO_T_END_MAX:
+        return f"Mission horizon must be {DEMO_T_END_MAX} s or less."
+
+    for i, task in enumerate(scenario.get("tasks") or [], start=1):
+        if not isinstance(task, dict):
+            continue
+        for field, label in (("releaseTime", "release time"), ("deadline", "deadline")):
+            if field not in task or task[field] is None:
+                continue
+            try:
+                value = float(task[field])
+            except (TypeError, ValueError):
+                return f"Task {i} {label} must be a number of seconds."
+            if value > DEMO_T_END_MAX:
+                return f"Task {i} {label} must be {DEMO_T_END_MAX} s or less."
+
+    fails = scenario.get("capabilityChanges") or scenario.get("payloadFailures") or []
+    for fail in fails:
+        if not isinstance(fail, dict) or fail.get("changeTime") is None:
+            continue
+        try:
+            change_time = float(fail["changeTime"])
+        except (TypeError, ValueError):
+            return "Payload failure time must be a number of seconds."
+        if change_time > DEMO_T_END_MAX:
+            return f"Payload failure time must be {DEMO_T_END_MAX} s or less."
+    return None
 
 
 def main() -> None:

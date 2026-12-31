@@ -93,7 +93,13 @@ for j = 1:nT
     if isfield(tk, 'deadline') && ~isempty(tk.deadline)
         cfg.task(j).deadline = double(tk.deadline);
     else
-        cfg.task(j).deadline = cfg.task(j).releaseTime + 180;
+        cfg.task(j).deadline = min(250, cfg.task(j).releaseTime + 180);
+    end
+    if cfg.task(j).releaseTime > 250
+        error('demo_build_cfg:releaseTooLate', 'Task %d releaseTime must be 250 s or less.', j);
+    end
+    if cfg.task(j).deadline > 250
+        error('demo_build_cfg:deadlineTooLate', 'Task %d deadline must be 250 s or less.', j);
     end
     if isfield(tk, 'relativeDeadline') && ~isempty(tk.relativeDeadline)
         cfg.task(j).relativeDeadline = double(tk.relativeDeadline);
@@ -117,10 +123,14 @@ if ~isempty(failIn)
         if iscell(cap)
             cap = cap{1};
         end
+        changeTime = double(f.changeTime);
+        if changeTime > 250
+            error('demo_build_cfg:failureTooLate', 'Payload failure time must be 250 s or less.');
+        end
         cfg.capabilityChanges(k) = struct( ...
             'uavIndex', double(f.uavIndex), ...
             'capability', char(string(cap)), ...
-            'changeTime', double(f.changeTime));
+            'changeTime', changeTime);
     end
 end
 
@@ -135,10 +145,13 @@ elseif isfield(scenario, 'worldBox')
 end
 worldDiag = norm(worldBox);
 
-tEnd = 680;
+tEnd = 250;
 dt = 1;
 if isfield(scenario, 'tEnd') && ~isempty(scenario.tEnd)
     tEnd = double(scenario.tEnd);
+end
+if tEnd > 250
+    error('demo_build_cfg:tEndTooLong', 'Demo horizon tEnd must be 250 s or less, got %g.', tEnd);
 end
 if isfield(scenario, 'dt') && ~isempty(scenario.dt)
     dt = double(scenario.dt);

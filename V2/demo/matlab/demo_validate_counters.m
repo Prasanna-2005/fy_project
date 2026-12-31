@@ -22,6 +22,12 @@ for key = {'bdtr', 'star'}
         end
     end
     nImp = sum(runLog.impossible);
+    nUnfin = 0;
+    for j = 1:numel(last.ts)
+        if ~strcmp(last.ts{j}, 'complete') && ~strcmp(last.tv{j}, 'missed') && ~runLog.impossible(j)
+            nUnfin = nUnfin + 1;
+        end
+    end
     nRealloc = 0;
     for e = 1:numel(runLog.events)
         if runLog.events(e).realloc
@@ -34,11 +40,12 @@ for key = {'bdtr', 'star'}
         'nCompleted', nCompleted, m.nCompleted; ...
         'nDeadlineMiss', nMissed, m.nDeadlineMiss; ...
         'nImpossible', nImp, m.nImpossible; ...
+        'nUnfinished', nUnfin, m.nUnfinished; ...
         'reallocationCount', nRealloc, m.reallocationCount};
 
-    fprintf('%s  completed=%d missed=%d impossible=%d realloc=%d  completion=%.1f%%\n', ...
+    fprintf('%s  completed=%d missed=%d impossible=%d unfinished=%d realloc=%d  completion=%.1f%%\n', ...
         runLog.algorithm, m.nCompleted, m.nDeadlineMiss, m.nImpossible, ...
-        m.reallocationCount, 100 * m.completionRate);
+        m.nUnfinished, m.reallocationCount, 100 * m.completionRate);
 
     for c = 1:size(checks, 1)
         if checks{c, 2} ~= checks{c, 3}
@@ -60,7 +67,7 @@ function scenario = demoPresetScenario(seed)
 rng(seed, 'twister');
 nT = 25;
 scenario = struct();
-scenario.tEnd = 420;
+scenario.tEnd = 250;
 scenario.dt = 1;
 scenario.capabilities = {'Camera', 'Thermal'};
 scenario.uavs = [ ...
@@ -87,7 +94,7 @@ for j = 1:nT
     end
     rel = 0;
     if late(j)
-        rel = round(180 * rand());
+        rel = round(140 * rand());
     end
     dist = norm([x y z] - [15 15 10]);
     relDl = round(max(70, dist / 5 + 55 + 25 * rand()));
@@ -97,7 +104,7 @@ for j = 1:nT
     tasks(j).execTime = 16 + round(8 * rand());
     tasks(j).priority = mod(j, 3) + 1;
     tasks(j).releaseTime = rel;
-    tasks(j).deadline = rel + relDl;
+    tasks(j).deadline = min(250, rel + relDl);
 end
 scenario.tasks = tasks;
 scenario.capabilityChanges = [ ...

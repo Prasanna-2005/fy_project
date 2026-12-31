@@ -239,6 +239,12 @@ export class DemoScene {
     return null;
   }
 
+  hoverActor(ev) {
+    const hit = this.pick(ev);
+    if (hit && (hit.kind === "drone" || hit.kind === "task")) return hit;
+    return null;
+  }
+
   render() {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

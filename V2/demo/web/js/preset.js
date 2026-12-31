@@ -2,7 +2,7 @@
 
 export const WORLD = { size: [100, 100, 25] };
 export const CAPABILITIES = ["Camera", "Thermal"];
-export const T_END = 420;
+export const T_END = 250;
 export const DT = 1;
 
 function mulberry32(seed) {
@@ -47,7 +47,7 @@ export function buildPreset(seed) {
     const requiredCap = j % 2 === 0 ? "Camera" : "Thermal";
     const execTime = 16 + Math.round(8 * rand());
     const priority = (j % 3) + 1;
-    const releaseTime = late.has(j) ? Math.round(180 * rand()) : 0;
+    const releaseTime = late.has(j) ? Math.round(140 * rand()) : 0;
     const dist = Math.hypot(x - 15, y - 15, z - 10);
     const relDeadline = Math.round(Math.max(70, dist / 5 + 55 + 25 * rand()));
     tasks.push({
@@ -57,7 +57,7 @@ export function buildPreset(seed) {
       execTime,
       priority,
       releaseTime,
-      deadline: releaseTime + relDeadline,
+      deadline: Math.min(T_END, releaseTime + relDeadline),
     });
   }
 

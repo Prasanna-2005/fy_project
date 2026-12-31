@@ -77,8 +77,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .hover-card {
   position: absolute; z-index: 5; pointer-events: none;
   background: rgba(10, 16, 24, 0.92); border: 1px solid var(--line);
-  padding: 8px 10px; border-radius: 8px; font-size: 12px; max-width: 240px;
+  padding: 8px 10px; border-radius: 8px; font-size: 12px; max-width: 280px;
 }
+.legend li[title] { cursor: help; }
+.counter-card .nums div[title] { cursor: help; }
 
 .spinner {
   position: absolute; inset: 0; background: rgba(5, 8, 12, 0.55);

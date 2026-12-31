@@ -64,14 +64,13 @@ function init() {
     .then((s) => {
       state.backend = s.backend;
       if (s.backend === "matlab-engine") {
-        els.statusLine.textContent = "MATLAB Engine is warm. Runs should take about a second.";
+        els.statusLine.textContent = "Ready";
       } else {
-        els.statusLine.textContent =
-          "MATLAB Engine is unavailable for this Python version; each Run starts MATLAB in batch mode.";
+        els.statusLine.textContent = "Ready (slow mode)";
       }
     })
     .catch(() => {
-      els.statusLine.textContent = "Open this page from the Python server (see README).";
+      els.statusLine.textContent = "Mission server unavailable. Open the demo using its start script.";
     });
   requestAnimationFrame(loop);
   window.addEventListener("resize", () => {
@@ -230,8 +229,8 @@ function renderEditor() {
       </label>
       <label>Exec time (s) <input id="edExec" type="number" value="${t.execTime}" /></label>
       <label>Priority <input id="edPri" type="number" min="1" max="3" value="${t.priority}" /></label>
-      <label>Release (s) <input id="edRel" type="number" value="${t.releaseTime}" /></label>
-      <label>Deadline (s) <input id="edDl" type="number" value="${t.deadline}" /></label>
+      <label>Release (s) <input id="edRel" type="number" min="0" max="250" value="${t.releaseTime}" /></label>
+      <label>Deadline (s) <input id="edDl" type="number" min="0" max="250" value="${t.deadline}" /></label>
       <button type="button" id="edSave">Save</button>`;
   }
   document.getElementById("edSave").addEventListener("click", saveEditor);
@@ -257,8 +256,8 @@ function saveEditor() {
     t.requiredCap = document.getElementById("edCap").value;
     t.execTime = Number(document.getElementById("edExec").value);
     t.priority = Number(document.getElementById("edPri").value);
-    t.releaseTime = Number(document.getElementById("edRel").value);
-    t.deadline = Number(document.getElementById("edDl").value);
+    t.releaseTime = clamp(Number(document.getElementById("edRel").value), 0, 250);
+    t.deadline = clamp(Number(document.getElementById("edDl").value), 0, 250);
   }
   refreshSetup();
 }
@@ -284,7 +283,7 @@ function addFailure() {
   const fail = {
     uavIndex: Number(els.failUav.value),
     capability: els.failCap.value,
-    changeTime: Number(els.failTime.value),
+    changeTime: clamp(Number(els.failTime.value), 0, 250),
   };
   state.scenario.payloadFailures.push(fail);
   state.scenario.capabilityChanges = state.scenario.payloadFailures;
@@ -328,26 +327,47 @@ function onCanvasClick(ev, scene) {
 }
 
 function onHover(ev, scene, which) {
-  const idx = scene.hoverDrone(ev);
-  if (idx == null) {
+  const hit = scene.hoverActor(ev);
+  if (!hit) {
     hideHover();
     return;
   }
   const card = els.hoverCard;
-  const uav = state.scenario.uavs[idx];
-  let queue = [];
-  let caps = uav.capabilities;
-  let st = "setup";
-  if (state.log) {
-    const run = currentRun(which);
-    const frame = frameAt(run, state.time);
-    queue = asArray(frame.uq[idx]);
-    caps = asArray(frame.uc[idx]);
-    st = frame.us[idx];
+  const scenario = state.log ? state.scenarioFromLog() : state.scenario;
+  if (hit.kind === "drone") {
+    const idx = hit.index;
+    const uav = scenario.uavs[idx];
+    let queue = [];
+    let caps = uav.capabilities;
+    let st = "setup";
+    if (state.log) {
+      const run = currentRun(which);
+      const frame = frameAt(run, state.time);
+      queue = asArray(frame.uq[idx]);
+      caps = asArray(frame.uc[idx]);
+      st = frame.us[idx];
+    }
+    const capList = asArray(caps);
+    const qtxt = queue.length ? queue.map((q) => `T${q}`).join(" → ") : "(empty)";
+    card.innerHTML = `<b>${uav.name}</b><br>State: ${st}<br>Payloads: ${capList.join(", ") || "none"}<br>Queue: ${qtxt}`;
+  } else {
+    const task = scenario.tasks[hit.index];
+    let vis = "setup";
+    let assigned = 0;
+    if (state.log) {
+      const run = currentRun(which);
+      const frame = frameAt(run, state.time);
+      vis = frame.tv[hit.index] || vis;
+      assigned = frame.tu[hit.index] || 0;
+    }
+    const impossibleNote =
+      vis === "impossible"
+        ? "<br>Static feasibility bound: may still miss its deadline under contention"
+        : "";
+    card.innerHTML =
+      `<b>${task.name}</b><br>Payload: ${task.requiredCap}<br>Release: ${task.releaseTime}s · Deadline: ${task.deadline}s` +
+      `<br>State: ${vis}${assigned ? ` · UAV-${assigned}` : ""}${impossibleNote}`;
   }
-  const capList = asArray(caps);
-  const qtxt = queue.length ? queue.map((q) => `T${q}`).join(" → ") : "(empty)";
-  card.innerHTML = `<b>${uav.name}</b><br>State: ${st}<br>Payloads: ${capList.join(", ") || "none"}<br>Queue: ${qtxt}`;
   card.classList.remove("hidden");
   card.style.left = `${ev.clientX - els.stage.parentElement.getBoundingClientRect().left + 12}px`;
   card.style.top = `${ev.clientY - els.stage.parentElement.getBoundingClientRect().top + 12}px`;
@@ -370,9 +390,9 @@ async function runSimulation() {
       capabilityChanges: state.scenario.payloadFailures || state.scenario.capabilityChanges || [],
     },
   };
+  hideHover();
   els.spinner.classList.remove("hidden");
-  els.spinnerText.textContent =
-    state.backend === "matlab-engine" ? "MATLAB is computing…" : "MATLAB is computing… (batch start can take ~20 s)";
+  els.spinnerText.textContent = "Running mission simulation…";
   els.runBtn.disabled = true;
   try {
     const res = await fetch("/run", {
@@ -393,6 +413,7 @@ async function runSimulation() {
 }
 
 function enterPlayback() {
+  hideHover();
   const both = Boolean(state.log.runs.bdtr && state.log.runs.star);
   els.stage.classList.toggle("split", both);
   els.stage.classList.toggle("single", !both);
@@ -409,7 +430,7 @@ function enterPlayback() {
   state.time = 0;
   state.playing = true;
   state.lastTs = 0;
-  els.statusLine.textContent = "Replaying MATLAB log. The browser does not make allocation decisions.";
+  els.statusLine.textContent = "Replaying mission";
   drawPlayback();
 }
 
@@ -502,7 +523,8 @@ function updateCounters(t) {
         <div class="nums">
           <div>Completed<b>${live.completed}</b></div>
           <div>Deadline missed<b>${live.missed}</b></div>
-          <div>Impossible<b>${live.impossible}</b></div>
+          <div title="Static feasibility bound: may still miss its deadline under contention">Impossible<b>${live.impossible}</b></div>
+          <div>Unfinished<b>${live.unfinished}</b></div>
           <div>Reassignments<b>${live.realloc}</b></div>
         </div>
       </div>`);
@@ -526,6 +548,7 @@ function liveCounts(run, t, finished) {
       completed: run.metrics.nCompleted,
       missed: run.metrics.nDeadlineMiss,
       impossible: run.metrics.nImpossible,
+      unfinished: run.metrics.nUnfinished ?? 0,
       realloc: run.metrics.reallocationCount,
     };
   }
@@ -535,6 +558,7 @@ function liveCounts(run, t, finished) {
   let completed = 0;
   let missed = 0;
   let impossible = 0;
+  let unfinished = 0;
   const nT = frame.ts.length;
   for (let j = 0; j < nT; j += 1) {
     const st = frame.ts[j];
@@ -542,13 +566,14 @@ function liveCounts(run, t, finished) {
     if (st === "complete") completed += 1;
     else if (st === "failed" && vis === "missed") missed += 1;
     else if (vis === "impossible") impossible += 1;
+    else unfinished += 1;
   }
   let realloc = 0;
   for (const ev of run.events) {
     if (ev.t > t) break;
     if (ev.realloc) realloc += 1;
   }
-  return { completed, missed, impossible, realloc };
+  return { completed, missed, impossible, unfinished, realloc };
 }
 
 function updateFeed(t) {
@@ -574,11 +599,13 @@ function renderIdleCounters() {
   els.counterGrid.innerHTML = `
     <div class="counter-card"><h3>BDTR</h3><div class="nums">
       <div>Completed<b>0</b></div><div>Deadline missed<b>0</b></div>
-      <div>Impossible<b>0</b></div><div>Reassignments<b>0</b></div>
+      <div title="Static feasibility bound: may still miss its deadline under contention">Impossible<b>0</b></div>
+      <div>Unfinished<b>0</b></div><div>Reassignments<b>0</b></div>
     </div></div>
     <div class="counter-card"><h3>STAR</h3><div class="nums">
       <div>Completed<b>0</b></div><div>Deadline missed<b>0</b></div>
-      <div>Impossible<b>0</b></div><div>Reassignments<b>0</b></div>
+      <div title="Static feasibility bound: may still miss its deadline under contention">Impossible<b>0</b></div>
+      <div>Unfinished<b>0</b></div><div>Reassignments<b>0</b></div>
     </div></div>`;
 }
 

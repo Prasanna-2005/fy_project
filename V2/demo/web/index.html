@@ -20,7 +20,7 @@
       <span class="brand-mark">FY</span>
       <div>
         <h1>Multi-UAV Task Recovery</h1>
-        <p>BDTR baseline vs STAR reallocation · MATLAB decides, the browser replays</p>
+        <p>BDTR baseline vs STAR reallocation · Mission replay</p>
       </div>
     </div>
     <div class="top-actions">
@@ -65,7 +65,7 @@
         <div class="fail-form">
           <label>Drone <select id="failUav"></select></label>
           <label>Payload <select id="failCap"></select></label>
-          <label>Time (s) <input type="number" id="failTime" value="80" min="0" step="1" /></label>
+          <label>Time (s) <input type="number" id="failTime" value="80" min="0" max="250" step="1" /></label>
           <button id="addFailBtn" type="button">Schedule</button>
         </div>
         <ul id="failList" class="fail-list"></ul>
@@ -79,10 +79,11 @@
           <li><i class="swatch progress"></i> In progress</li>
           <li><i class="swatch done"></i> Done</li>
           <li><i class="swatch missed"></i> Deadline missed</li>
-          <li><i class="swatch impossible"></i> Impossible</li>
+          <li title="Static feasibility bound: may still miss its deadline under contention"><i class="swatch impossible"></i> Impossible</li>
           <li><i class="swatch drone"></i> Drone</li>
           <li><i class="swatch lost"></i> Payload lost (flash)</li>
         </ul>
+        <p class="hint">Tasks not marked impossible can still miss their deadlines.</p>
       </section>
     </aside>
 
@@ -101,7 +102,7 @@
       <div id="spinner" class="spinner hidden">
         <div class="spinner-box">
           <div class="ring"></div>
-          <p id="spinnerText">MATLAB is computing…</p>
+          <p id="spinnerText">Running mission simulation…</p>
         </div>
       </div>
     </section>
