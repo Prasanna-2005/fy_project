@@ -3,6 +3,14 @@ function summarize_benchmarks()
 %   STAR = BDTR initial allocation + STAR recovery (star-realloc).
 %   Reads only from V2/BDTR/results/, V2/STAR/results/, and V2/shared/config/.
 %   nImpossible uses the shared data-only definition in V2/shared/metrics/classify_failures.m.
+%
+%   "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
+%   required payload could finish the task if it had nothing else to do, flying straight from
+%   its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are
+%   excluded, so the feasible denominator is as large as possible. Feasible completion
+%   therefore means completion over tasks that were not provably impossible, not completion
+%   over truly achievable tasks. This definition is identical for both algorithms, and raw
+%   completion remains the headline metric.
 
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));

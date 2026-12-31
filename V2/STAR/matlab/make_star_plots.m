@@ -4,6 +4,14 @@ function make_star_plots(mode)
 %   Uses only the label "STAR" everywhere (no BDTR comparisons inside V2/STAR/plots/).
 %   Optional mode: 'all' (default), 'ablations' (only fig_star_ablations), or 'heatmaps' (regenerates mean-only fig1_attack_heatmap.png
 %   for both STAR and BDTR without altering V2/shared/ or other existing plots).
+%
+%   "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
+%   required payload could finish the task if it had nothing else to do, flying straight from
+%   its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are
+%   excluded, so the feasible denominator is as large as possible. Feasible completion
+%   therefore means completion over tasks that were not provably impossible, not completion
+%   over truly achievable tasks. This definition is identical for both algorithms, and raw
+%   completion remains the headline metric.
 
 if nargin < 1 || isempty(mode)
     mode = 'all';

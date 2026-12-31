@@ -106,6 +106,8 @@ Monte Carlo values are mean ± standard deviation.
 
 Totals across runs. Impossible tasks are determined only from the scenario data (`V2/shared/metrics/classify_failures.m`), so the count is the same for both algorithms and both starts. Feasible completion = completed / (total − impossible). No tasks were unfinished.
 
+"Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the required payload could finish the task if it had nothing else to do, flying straight from its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are excluded, so the feasible denominator is as large as possible. Feasible completion therefore means completion over tasks that were not provably impossible, not completion over truly achievable tasks. This definition is identical for both algorithms, and raw completion remains the headline metric.
+
 | Experiment | Impossible (both) | Priority deadline misses: BDTR / STAR | Deadline-first deadline misses: BDTR / STAR | Priority feasible completion %: BDTR / STAR | Deadline-first feasible completion %: BDTR / STAR |
 |---|---:|---:|---:|---:|---:|
 | Attack Small | 264 | 7,291 / 4,934 | 6,902 / 4,668 | 65.74 / 76.75 | 67.56 / 77.98 |

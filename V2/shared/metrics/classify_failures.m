@@ -15,6 +15,14 @@ function fc = classify_failures(tasks, cfg)
 %   deadlineMiss : feasible task whose status is 'failed'.
 %   unfinished   : feasible task still open at the horizon.
 %   completionRateFeasible = nCompleted / (nT - nImpossible).
+%
+%   "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
+%   required payload could finish the task if it had nothing else to do, flying straight from
+%   its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are
+%   excluded, so the feasible denominator is as large as possible. Feasible completion
+%   therefore means completion over tasks that were not provably impossible, not completion
+%   over truly achievable tasks. This definition is identical for both algorithms, and raw
+%   completion remains the headline metric.
 
 nT = numel(tasks);
 nU = numel(cfg.uav);
