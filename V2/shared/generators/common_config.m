@@ -203,17 +203,6 @@ cfg.bdtr.delta           = 0.9;   % Degradation/overload discount factor (Δ)
 cfg.bdtr.alpha           = 0.5;   % CRI weight: R_task vs R_time balance
 cfg.bdtr.nominalCapacity = ceil(numel(cfg.task) / numel(cfg.uav)); % Small: 16, Large: 12
 
-% ----------------------------------------------------------------------
-% Experiment A (Attack Sensitivity) & Experiment B (Monte Carlo) Parameters
-% ----------------------------------------------------------------------
-cfg.attackExp.strengths = [0.20, 0.30, 0.40];
-cfg.attackExp.patterns  = {'random', 'balanced', 'directed'};
-cfg.attackExp.nTrials   = 10;
-
-cfg.mc.nRuns            = 300;   % Table II publication scale
-cfg.mc.nominalStrength  = 0.30;  % Nominal disruption strength
-cfg.mc.nominalPattern   = 'random';
-
 % Cost function reference values (BDTR Table II normalized parameters)
 cfg.cost.refDistance       = worldDiag;
 cfg.cost.refSpeed          = 5;              % fleet speed (m/s)
