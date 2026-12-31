@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { ContactShadows, Html, Line, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Line, OrbitControls } from "@react-three/drei";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -10,12 +10,11 @@ import type { RunLog, Scenario, Selection, Tool } from "@/lib/types";
 import { Ground } from "@/scene/Ground";
 import { Quadcopter } from "@/scene/Quadcopter";
 import {
-  TaskAssignedIcon,
-  TaskDoneIcon,
-  TaskImpossibleIcon,
-  TaskMissedIcon,
-  TaskWaitingIcon,
-} from "@/components/StateIcons";
+  OverlayLayer,
+  OverlayProjector,
+  type OverlayData,
+  type TaskOverlayItem,
+} from "@/scene/Overlay";
 
 export type CameraSync = {
   position: THREE.Vector3;
@@ -133,100 +132,13 @@ function CameraRig({
   return <OrbitControls ref={controls} enableDamping dampingFactor={0.08} makeDefault target={[50, 0, 47]} maxPolarAngle={Math.PI / 2.15} minDistance={25} maxDistance={260} />;
 }
 
-function ProgressDiamond({ progress }: { progress: number }) {
-  const r = 6.6;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg viewBox="0 0 16 16" className="size-full" aria-hidden="true">
-      <circle cx="8" cy="8" r={r} fill="none" stroke={palette.progress} strokeOpacity={0.25} strokeWidth="1.1" />
-      <circle
-        cx="8"
-        cy="8"
-        r={r}
-        fill="none"
-        stroke={palette.progress}
-        strokeWidth="1.3"
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - Math.max(0.03, Math.min(1, progress)))}
-        transform="rotate(-90 8 8)"
-      />
-      <path d="M8 3.4 12.6 8 8 12.6 3.4 8Z" fill={palette.progress} />
-    </svg>
-  );
-}
-
-function TaskMarker({
-  state,
-  selected,
-  hovered,
-  progress,
-  midway,
-  midwayAge,
-  reassigned,
-  doneAge,
-  missedAge,
-  label,
-}: {
-  state: TaskVisualState;
-  selected: boolean;
-  hovered: boolean;
-  progress: number;
-  midway: boolean;
-  midwayAge: number;
-  reassigned: boolean;
-  doneAge: number;
-  missedAge: number;
-  label: string;
-}) {
-  const settledDone = state === "done" && doneAge > 2;
-  const size = settledDone ? 11 : state === "done" ? Math.max(11, 18 - doneAge * 3.5) : 18;
-  const scale = hovered ? 1.3 : 1;
-  return (
-    <Html center zIndexRange={[6, 0]} style={{ pointerEvents: "none" }}>
-      <div className="relative" style={{ width: size, height: size, transform: "scale(" + scale + ")" }}>
-        {midway ? (
-          <span
-            className="absolute rounded-full border-2"
-            style={{
-              inset: -6 - midwayAge * 5,
-              borderColor: palette.midway,
-              opacity: Math.max(0, 1 - midwayAge / 2.5),
-            }}
-          />
-        ) : null}
-        {state === "done" && doneAge < 1.2 ? (
-          <span
-            className="absolute rounded-full border-2"
-            style={{ inset: -4 - doneAge * 9, borderColor: palette.done, opacity: 1 - doneAge / 1.2 }}
-          />
-        ) : null}
-        {reassigned ? (
-          <span className="absolute rounded-full border-2" style={{ inset: -4, borderColor: palette.reassign }} />
-        ) : null}
-        {selected ? <span className="absolute rounded-sm border border-slate-100" style={{ inset: -7 }} /> : null}
-        {state === "waiting" ? <TaskWaitingIcon className="size-full" /> : null}
-        {state === "assigned" ? <TaskAssignedIcon className="size-full" /> : null}
-        {state === "in_progress" ? <ProgressDiamond progress={progress} /> : null}
-        {state === "done" ? (
-          <span className="block size-full" style={{ opacity: settledDone ? 0.7 : 1 }}>
-            <TaskDoneIcon className="size-full" />
-          </span>
-        ) : null}
-        {state === "missed" ? (
-          <span className="block size-full" style={{ opacity: Math.max(0.45, 1 - missedAge / 4) }}>
-            <TaskMissedIcon className="size-full" />
-          </span>
-        ) : null}
-        {state === "impossible" ? <TaskImpossibleIcon className="size-full" /> : null}
-        {hovered || selected ? (
-          <span className="absolute top-full left-1/2 mt-0.5 -translate-x-1/2 rounded-sm border border-border bg-card px-1 font-mono text-[10px] leading-tight text-foreground tabular-nums">
-            {label}
-          </span>
-        ) : null}
-      </div>
-    </Html>
-  );
-}
+type OverlayRefs = {
+  data: OverlayData;
+  setData: (data: OverlayData) => void;
+  uavRefs: React.RefObject<(HTMLDivElement | null)[]>;
+  taskRefs: React.RefObject<(HTMLDivElement | null)[]>;
+  lineRefs: React.RefObject<(SVGLineElement | null)[]>;
+};
 
 function SceneBody({
   scenario,
@@ -240,7 +152,8 @@ function SceneBody({
   onGround,
   onSelect,
   onHover,
-}: Omit<MissionCanvasProps, "label">) {
+  overlay,
+}: Omit<MissionCanvasProps, "label"> & { overlay: OverlayRefs }) {
   const poses = useMemo(() => {
     if (!run) return scenario.uavs.map((u) => u.position);
     const { a, b, alpha } = bracket(run.frames, time);
@@ -303,53 +216,6 @@ function SceneBody({
     });
   }, [run, scenario, time]);
 
-  // Vertical offsets (px) so UAV labels do not overlap when drones fly close together.
-  const labelShift = useMemo(() => {
-    // Place labels in screen space (approx. projection for the default camera) and
-    // push a label upward until it clears every label already placed.
-    const W = 800;
-    const H = 600;
-    const cam = [50, 92, 107];
-    const tgt = [50, 0, 47];
-    const f = [tgt[0] - cam[0], tgt[1] - cam[1], tgt[2] - cam[2]];
-    const fl = Math.hypot(f[0], f[1], f[2]);
-    f[0] /= fl; f[1] /= fl; f[2] /= fl;
-    // right = normalize(cross(f, up))
-    let r = [-f[2], 0, f[0]];
-    const rl = Math.hypot(r[0], r[1], r[2]) || 1;
-    r = [r[0] / rl, r[1] / rl, r[2] / rl];
-    const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-    const tanHalf = Math.tan((42 * Math.PI) / 360);
-    const screen = poses.map((p) => {
-      const v = [p[0] - cam[0], p[2] + 2.6 - cam[1], p[1] - cam[2]];
-      const z = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
-      const x = v[0] * r[0] + v[1] * r[1] + v[2] * r[2];
-      const y = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
-      const k = H / 2 / (Math.max(1, z) * tanHalf);
-      return { x: (x * k), y: -(y * k) };
-    });
-    void W;
-    const shift = poses.map(() => 0);
-    const placed: { x: number; y: number }[] = [];
-    for (let i = 0; i < poses.length; i += 1) {
-      let guard = 0;
-      let moved = true;
-      while (moved && guard < 12) {
-        moved = false;
-        guard += 1;
-        for (const q of placed) {
-          const ly = screen[i].y - 14 + shift[i];
-          if (Math.abs(screen[i].x - q.x) < 46 && Math.abs(ly - q.y) < 17) {
-            shift[i] -= 17;
-            moved = true;
-          }
-        }
-      }
-      placed.push({ x: screen[i].x, y: screen[i].y - 14 + shift[i] });
-    }
-    return shift;
-  }, [poses]);
-
   const events = useMemo(() => {
     const started: Record<number, number> = {};
     const released: Record<number, number> = {};
@@ -374,6 +240,40 @@ function SceneBody({
 
   const frame = run ? run.frames[bracket(run.frames, time).a] : null;
   const [hoverTask, setHoverTask] = useState<number | null>(null);
+
+  const overlayData: OverlayData = {
+    uavs: poses.map((pos, i) => ({
+      pos: [pos[0], pos[2], pos[1]] as [number, number, number],
+      lost: uavState(run, scenario, i, time).lost,
+    })),
+    tasks: scenario.tasks.map((task, i) => {
+      const releasedAt = events.released[i + 1];
+      const reassignedAt = events.reassigned[i + 1];
+      const doneAt = events.completed[i + 1];
+      const missedAt = events.missed[i + 1];
+      const startT = events.started[i + 1];
+      const item: TaskOverlayItem = {
+        pos: [task.location[0], task.location[2], task.location[1]],
+        state: taskState(run, i, time),
+        selected: selected?.kind === "task" && selected.index === i,
+        hovered: hoverTask === i,
+        progress: startT == null ? 0 : Math.max(0, Math.min(1, (time - startT) / (task.execTime || 1))),
+        midway: releasedAt != null && (task.releaseTime || 0) > 0 && time - releasedAt < 2.5,
+        midwayAge: releasedAt == null ? 0 : time - releasedAt,
+        reassigned: reassignedAt != null && time - reassignedAt < 4,
+        doneAge: doneAt == null ? 0 : time - doneAt,
+        missedAge: missedAt == null ? 0 : time - missedAt,
+        label: "T" + (i + 1),
+      };
+      return item;
+    }),
+  };
+  const overlaySig = JSON.stringify(overlayData);
+  const setOverlayData = overlay.setData;
+  useEffect(() => {
+    setOverlayData(overlayData);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlaySig, setOverlayData]);
 
   return (
     <>
@@ -416,29 +316,6 @@ function SceneBody({
               onPointerOut={() => onHover?.(null)}
             >
               <Quadcopter state={visual.state} spinning={Boolean(run)} />
-              <Html position={[0, 2.6, 0]} center zIndexRange={[12, 7]} style={{ pointerEvents: "none" }}>
-                <div
-                  className="rounded-sm border border-border bg-card/90 px-1 font-mono text-[10px] leading-4 whitespace-nowrap text-foreground tabular-nums"
-                  style={{ transform: "translateY(" + (-14 + labelShift[i]) + "px)" }}
-                >
-                  UAV-{i + 1}
-                </div>
-              </Html>
-              {visual.lost.length ? (
-                <Html position={[0, 3.3, 0]} center zIndexRange={[12, 7]} style={{ pointerEvents: "none" }}>
-                  <div
-                    className="rounded-sm border px-1 font-mono text-[10px] leading-4 whitespace-nowrap"
-                    style={{
-                      transform: "translateY(" + (12 - labelShift[i]) + "px)",
-                      borderColor: palette.loss,
-                      color: "#fda4af",
-                      background: "#1a0d12",
-                    }}
-                  >
-                    −{visual.lost.join(" −")}
-                  </div>
-                </Html>
-              ) : null}
               {recentLoss && time - recentLoss.t < 1.6
                 ? Array.from({ length: 12 }, (_, k) => {
                     const age = time - recentLoss.t;
@@ -508,13 +385,6 @@ function SceneBody({
         );
       })}
       {scenario.tasks.map((task, i) => {
-        const state = taskState(run, i, time);
-        const startT = events.started[i + 1];
-        const progress = startT == null ? 0 : Math.max(0, Math.min(1, (time - startT) / (task.execTime || 1)));
-        const releasedAt = events.released[i + 1];
-        const reassignedAt = events.reassigned[i + 1];
-        const doneAt = events.completed[i + 1];
-        const missedAt = events.missed[i + 1];
         return (
           <group
             key={`task-${i}`}
@@ -537,18 +407,6 @@ function SceneBody({
               <sphereGeometry args={[2.2, 8, 8]} />
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
-            <TaskMarker
-              state={state}
-              selected={selected?.kind === "task" && selected.index === i}
-              hovered={hoverTask === i}
-              label={"T" + (i + 1)}
-              progress={progress}
-              midway={releasedAt != null && (task.releaseTime || 0) > 0 && time - releasedAt < 2.5}
-              midwayAge={releasedAt == null ? 0 : time - releasedAt}
-              reassigned={reassignedAt != null && time - reassignedAt < 4}
-              doneAge={doneAt == null ? 0 : time - doneAt}
-              missedAge={missedAt == null ? 0 : time - missedAt}
-            />
           </group>
         );
       })}
@@ -582,6 +440,7 @@ function SceneBody({
             </group>
           );
         })}
+      <OverlayProjector data={overlayData} uavRefs={overlay.uavRefs} taskRefs={overlay.taskRefs} lineRefs={overlay.lineRefs} />
       <EffectComposer>
         <Bloom intensity={0.22} luminanceThreshold={0.72} luminanceSmoothing={0.2} />
       </EffectComposer>
@@ -591,6 +450,11 @@ function SceneBody({
 
 export function MissionCanvas(props: MissionCanvasProps) {
   const [hover, setHover] = useState<HoverInfo>(null);
+  const [overlayData, setOverlayData] = useState<OverlayData>({ uavs: [], tasks: [] });
+  const uavRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const taskRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const lineRefs = useRef<(SVGLineElement | null)[]>([]);
+  const overlay: OverlayRefs = { data: overlayData, setData: setOverlayData, uavRefs, taskRefs, lineRefs };
   return (
     <div className="relative h-full min-h-0 w-full">
       <div className="pointer-events-none absolute top-2 left-2 z-10 rounded-md border border-border bg-card px-2 py-1 font-mono text-[11px] tabular-nums">
@@ -598,6 +462,7 @@ export function MissionCanvas(props: MissionCanvasProps) {
       </div>
       <Canvas camera={{ position: [50, 92, 107], fov: 42 }} gl={{ antialias: true }}>
         <SceneBody
+          overlay={overlay}
           {...props}
           onHover={(info) => {
             setHover(info);
@@ -605,6 +470,7 @@ export function MissionCanvas(props: MissionCanvasProps) {
           }}
         />
       </Canvas>
+      <OverlayLayer data={overlayData} uavRefs={uavRefs} taskRefs={taskRefs} lineRefs={lineRefs} />
       {hover ? <HoverCardOverlay hover={hover} scenario={props.scenario} run={props.run} time={props.time} /> : null}
     </div>
   );
