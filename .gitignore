@@ -1,1 +1,6 @@
 research
+# Run logs and ad-hoc verification helpers (not part of the pipeline)
+*.log
+*.err
+V2/check_*.m
+V2/analyze_*.m
