@@ -1,32 +1,28 @@
 function result = sim(cfg, mode, opts)
 % SIM  Run one full mission timeline under STAR policy (Headless Batch).
-%   result = sim(cfg)              — STAR-Full defaults
-%   result = sim(cfg, mode)        — mode: 'star-full' or 'star-realloc'
+%   result = sim(cfg)                  — STAR (BDTR init + STAR recovery)
+%   result = sim(cfg, 'star-realloc')  — same
 %   result = sim(cfg, mode, opts)  — override star_params defaults
 %
 % Mirrors V2/BDTR/matlab/sim.m: same event loop, physics, and move_fleet_step.
 % Calls STAR allocation/reallocation instead of BDTR.
 
 if nargin < 2 || isempty(mode)
-    mode = 'star-full';
+    mode = 'star-realloc';  % v2-fixes: primary STAR = BDTR init + STAR recovery
 end
 if nargin < 3 || isempty(opts)
     opts = struct();
 end
 
-% Build opts from star_params with mode-specific defaults
-switch lower(mode)
-    case 'star-full'
-        defaultOpts = star_params(struct('initMode', 'star', 'reallocMode', 'star'));
-    case 'star-realloc'
-        defaultOpts = star_params(struct('initMode', 'bdtr', 'reallocMode', 'star'));
-    case 'star-init-bdtr-realloc'
-        defaultOpts = star_params(struct('initMode', 'star', 'reallocMode', 'bdtr'));
-    otherwise
-        error('sim:unknownMode', 'Expected mode "star-full", "star-realloc", or "star-init-bdtr-realloc", got "%s".', mode);
+% v2-fixes: STAR = BDTR initial allocation + STAR recovery only.
+% STAR-Full and STAR-Init+BDTR-Realloc have been removed.
+if ~strcmpi(mode, 'star-realloc') && ~strcmpi(mode, 'star')
+    error('sim:unknownMode', 'Expected mode "star-realloc", got "%s".', mode);
 end
+mode = 'star-realloc';
+defaultOpts = star_params(struct('initMode', 'bdtr', 'reallocMode', 'star'));
 
-% Merge user overrides
+% Merge user overrides (e.g. ablation flags); dropped by mistake when STAR-Full was removed.
 fns = fieldnames(opts);
 for f = 1:numel(fns)
     defaultOpts.(fns{f}) = opts.(fns{f});
@@ -44,6 +40,7 @@ dz_all = taskLocsAll(:, 3) - taskLocsAll(:, 3)';
 D_dist = sqrt(dx_all.^2 + dy_all.^2 + dz_all.^2);
 
 events = struct('time', {}, 'taskIdx', {}, 'oldUAV', {}, 'newUAV', {}, 'trigger', {}, 'reason', {});
+overload_counter('reset'); % v2-fixes: logging only
 solverTimes = [];  % milliseconds per PLAN call
 totalScreened = 0;
 totalDisplaced = 0;
@@ -57,49 +54,26 @@ for pIdx = pendingTasks
 end
 
 if ~isempty(initTasks)
-    if strcmp(opts.initMode, 'bdtr')
-        % Use BDTR's exact t=0 greedy allocation (STAR-Realloc mode)
-        [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, initTasks);
-        events = [events, ev0];
-    else
-        % STAR-Full: use star_plan at t=0
-        prevUAV = [tasks.assignedUAV];
-        for k = initTasks
-            tasks(k).status = 'unassigned';
-        end
-        [uavs, tasks, ~, pLog] = star_plan(uavs, tasks, initTasks, 1:numel(uavs), 0, cfg, opts, D_dist);
-        solverTimes(end+1) = pLog.elapsed_ms; %#ok<AGROW>
-        totalScreened = totalScreened + pLog.screened_count;
-        totalDisplaced = totalDisplaced + pLog.displaced_count;
-        if opts.traceRefine && ~isempty(pLog.refineTrace)
-            refineTraces{end+1} = pLog.refineTrace; %#ok<AGROW>
-        end
-        events = logStarPlanEvents(events, tasks, prevUAV, pLog, 0, true, []);
-    end
+    % v2-fixes: always BDTR's exact t=0 greedy allocation; star_plan never builds the initial allocation
+    [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, initTasks);
+    events = [events, ev0];
 end
 
 for t = 0:cfg.sim.dt:cfg.sim.tEnd
 
     % ---- Dynamic Midway Task Release ----
-    for j = 1:numel(tasks)
-        if strcmp(tasks(j).status, 'pending') && t >= tasks(j).releaseTime
-            if strcmp(opts.reallocMode, 'star')
-                prevUAV = [tasks.assignedUAV];
-                tasks(j).status = 'unassigned';
-                U_in = find(strcmp({tasks.status}, 'unassigned') & [tasks.releaseTime] <= t & [tasks.deadline] > t);
-                [uavs, tasks, ~, pLog] = star_plan(uavs, tasks, U_in, 1:numel(uavs), t, cfg, opts, D_dist);
-                solverTimes(end+1) = pLog.elapsed_ms; %#ok<AGROW>
-                totalScreened = totalScreened + pLog.screened_count;
-                totalDisplaced = totalDisplaced + pLog.displaced_count;
-                if opts.traceRefine && ~isempty(pLog.refineTrace)
-                    refineTraces{end+1} = pLog.refineTrace; %#ok<AGROW>
-                end
-                events = logStarPlanEvents(events, tasks, prevUAV, pLog, t, false, []);
-            else
+    % v2-fixes: all tasks released on this tick are assigned together with
+    % BDTR's initial-allocation rule (highest priority first, index tie-break,
+    % capable UAV with the shortest queue). Same rule in BDTR and STAR.
+    releasedNow = find(strcmp({tasks.status}, 'pending') & [tasks.releaseTime] <= t);
+    if ~isempty(releasedNow)
+        relPri = [tasks(releasedNow).priority];
+        [~, relOrd] = sortrows([-relPri(:), releasedNow(:)]);
+        releasedNow = releasedNow(relOrd);
+    end
+    for j = releasedNow
                 [uavs, tasks, evRel] = bdtrAssignSingleTask(uavs, tasks, j, t);
                 events = [events, evRel]; %#ok<AGROW>
-            end
-        end
     end
 
     [uavs, justChanged, degradedUAVs, degradedCaps] = fireCapabilityChanges(uavs, cfg, t);
@@ -142,6 +116,7 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
         if ~strcmp(tasks(j).status, 'complete') && ~strcmp(tasks(j).status, 'failed') && ~strcmp(tasks(j).status, 'pending')
             if t >= tasks(j).deadline
                 tasks(j).status = 'failed';
+                tasks(j).failTime = t; % v2-fixes: for failure-cause classification
                 i = tasks(j).assignedUAV;
                 if i > 0 && i <= numel(uavs)
                     uavs(i).queue = uavs(i).queue(uavs(i).queue ~= j);
@@ -469,7 +444,7 @@ n = numel(cfg.task);
 tasks = repmat(struct('name','', 'location',[0 0 0], 'requiredCap',{{}}, ...
     'execTime',0, 'priority',1, 'deadline',Inf, 'assignedUAV',0, ...
     'status','unassigned', 'atriskReason','', ...
-    'completeTime',NaN, 'arrivalTime',NaN, 'releaseTime',0), 1, n);
+    'completeTime',NaN, 'arrivalTime',NaN, 'releaseTime',0, 'failTime',NaN), 1, n);
 for j = 1:n
     tasks(j).name        = cfg.task(j).name;
     tasks(j).location    = cfg.task(j).location;
@@ -564,6 +539,20 @@ metrics.throughputRecovery = pm.throughputRecovery;
 metrics.meanPostCompTime = pm.meanPostCompTime;
 metrics.R_time_legacy    = pm.R_time_legacy;
 metrics.CRI_legacy       = pm.CRI_legacy;
+
+% v2-fixes: overload logging
+oc = overload_counter('get');
+metrics.overloadExecSteps   = oc(1);
+metrics.overloadUavSteps    = oc(2);
+metrics.overloadActivations = oc(3);
+
+% v2-fixes: failure-cause split
+fc = classify_failures(tasks, cfg);
+metrics.nCompleted             = fc.nCompleted;
+metrics.nImpossible            = fc.nImpossible;
+metrics.nDeadlineMiss          = fc.nDeadlineMiss;
+metrics.nUnfinished            = fc.nUnfinished;
+metrics.completionRateFeasible = fc.completionRateFeasible;
 
 % Solver timing stats
 if nargin >= 5 && ~isempty(solverTimes)

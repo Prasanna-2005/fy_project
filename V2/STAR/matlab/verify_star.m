@@ -85,7 +85,7 @@ for nm = nomCapList
 
                 % Set deadlines after building baseline timeline
                 tempDead = inf(nTotal, 1);
-                baseInfo = h.refresh(Q, locked, t0, pos0, taskLocs, taskExec, tempDead, v, delta, nm);
+                baseInfo = h.refresh(Q, locked, t0, pos0, taskLocs, taskExec, tempDead, v, 1);
                 for k = 1:n
                     if tightMode == 0
                         taskDeadlines(k) = baseInfo.C(k) + 80 + nextDet(0, 120);
@@ -104,10 +104,10 @@ for nm = nomCapList
                     taskDeadlines(locked) = t0 + 50;
                 end
 
-                info = h.refresh(Q, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, delta, nm);
+                info = h.refresh(Q, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
 
-                % 1a. EVAL at positions 1, q_i, q_i+1, n+1
-                testPositions = unique([1, info.q_i, info.q_i + 1, n + 1]);
+                % 1a. EVAL around the former queue-capacity boundary and at the ends
+                testPositions = unique([1, n + 1 - nm, n + 2 - nm, n + 1]);
                 testPositions = testPositions(testPositions >= 1 & testPositions <= n + 1);
                 newTask = n + 1;
                 if newTask <= nQueueTasks
@@ -116,10 +116,10 @@ for nm = nomCapList
                         nEvalTests = nEvalTests + 1;
 
                         [cost, margin, b_tot] = h.eval_insert(newTask, p, info, ...
-                            taskLocs, taskExec, taskDeadlines, v, opts, 0, 0, 1, 0, true);
+                            taskLocs, taskExec, taskDeadlines, v, opts, 0, 1, 0, true);
 
                         Q_bf = [Q(1:p-1), newTask, Q(p:end)];
-                        info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, delta, nm);
+                        info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
 
                         bf_feasible = all(info_bf.slack >= 0);
                         star_feasible = (cost < Inf);
@@ -137,20 +137,16 @@ for nm = nomCapList
                             bf_btot = info_bf.T_i - info.T_i;
                             maxEvalBtotErr = max(maxEvalBtotErr, abs(b_tot - bf_btot));
 
-                            if info.q_i >= 1
-                                affectedStart = min(p, info.q_i);
-                            else
-                                affectedStart = p;
-                            end
+                            affectedStart = p;
                             bf_margin = min(info_bf.slack(affectedStart:end));
                             maxEvalMarginErr = max(maxEvalMarginErr, abs(margin - bf_margin));
                         end
                     end
                 end
 
-                % 1b. REMOVAL_GAIN at positions 1, e_i, e_i+1, n
+                % 1b. REMOVAL_GAIN at the start, around the former capacity boundary, and at the end
                 if n >= 1
-                    removePositions = unique([1, info.e_i, info.e_i + 1, n]);
+                    removePositions = unique([1, n - nm, n - nm + 1, n]);
                     removePositions = removePositions(removePositions >= 1 & removePositions <= n);
                     for r = removePositions
                         nCases = nCases + 1;
@@ -160,7 +156,7 @@ for nm = nomCapList
 
                         Q_bf = Q;
                         Q_bf(r) = [];
-                        info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, delta, nm);
+                        info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
 
                         bf_gain = info.T_i - info_bf.T_i;
                         maxGainErr = max(maxGainErr, abs(g_r - bf_gain));
@@ -184,7 +180,7 @@ for nm = nomCapList
                             moved = Q_bf(r);
                             Q_bf(r) = [];
                             Q_bf = [Q_bf(1:p-1), moved, Q_bf(p:end)];
-                            info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, delta, nm);
+                            info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
 
                             bf_feasible = all(info_bf.slack >= 0);
                             if feasible ~= bf_feasible
@@ -247,7 +243,7 @@ end
 
 clear sim;
 addpath(starDir);
-resStar = sim(cfgTest, 'star-full');
+resStar = sim(cfgTest, 'star-realloc');
 
 % Get initial t=0 allocation predicted completion times via REFRESH
 uavsFresh = makeFleetLocal(cfgTest);
@@ -259,7 +255,6 @@ end
 optsTest = star_params();
 [uavsFresh, tasksFresh, ~, ~] = star_plan(uavsFresh, tasksFresh, initTasks, 1:numel(uavsFresh), 0, cfgTest, optsTest);
 
-[deltaOL, nomCapOL] = overload_params(cfgTest);
 taskLocsL = zeros(numel(tasksFresh), 3);
 taskExecL = zeros(numel(tasksFresh), 1);
 taskDeadL = zeros(numel(tasksFresh), 1);
@@ -276,7 +271,7 @@ for i = 1:numel(uavsFresh)
     Q_i = uavsFresh(i).queue;
     if isempty(Q_i); continue; end
     infoLocal = h.refresh(Q_i, 0, 0, uavsFresh(i).position, ...
-        taskLocsL, taskExecL, taskDeadL, uavsFresh(i).speed, deltaOL, nomCapOL, cfgTest.sim.dt);
+        taskLocsL, taskExecL, taskDeadL, uavsFresh(i).speed, cfgTest.sim.dt);
     for j = 1:numel(Q_i)
         k = Q_i(j);
         if strcmp(resStar.tasks(k).status, 'complete')
@@ -319,7 +314,7 @@ fprintf('--------------------------------------------------------------------\n'
 cfgTest3 = runs(1, 1, 3).cfg;  % seed 1, Random, strength 0.70
 clear sim;
 addpath(starDir);
-resTest3 = sim(cfgTest3, 'star-full', struct('traceRefine', true));
+resTest3 = sim(cfgTest3, 'star-realloc', struct('traceRefine', true));
 
 totalSteps = 0;
 violations = 0;
@@ -391,7 +386,7 @@ for scIdx = 1:numel(scenarios)
 
     % Run STAR-Full
     clear sim;
-    resFull = sim(cfgTest4, 'star-full');
+    resFull = sim(cfgTest4, 'star-realloc');
     mFull = resFull.metrics;
 
     fprintf('  %-22s | %12s | %12s | %12s\n', 'Metric', 'BDTR', 'STAR-Realloc', 'STAR-Full');
@@ -455,7 +450,7 @@ for scCell = {'small', 'large'}
             cfg5 = runs5(sd, sIdx, kIdx).cfg;
             origDir = pwd;
             cd(bdtrDir); clear sim; resB = sim(cfg5, 'bdtr'); cd(origDir);
-            clear sim; resR = sim(cfg5, 'star-realloc'); resF = sim(cfg5, 'star-full');
+            clear sim; resR = sim(cfg5, 'star-realloc'); resF = sim(cfg5, 'star-realloc');
             fprintf('  %4d | (%.4f, %.4f, %.4f, %.4f) | (%.4f, %.4f, %.4f, %.4f)     | (%.4f, %.4f, %.4f, %.4f)\n', ...
                 sd, ...
                 resB.metrics.completionRate, resB.metrics.R_task, resB.metrics.R_time, resB.metrics.CRI, ...

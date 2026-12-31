@@ -1,15 +1,14 @@
 function run_star_mc(starMode)
 % RUN_STAR_MC  Execute STAR on the Monte Carlo dataset (300 seeds x 2 scenarios = 600 runs).
 %
-%   run_star_mc()              — runs STAR-Full
-%   run_star_mc('star-full')   — runs STAR-Full
-%   run_star_mc('star-realloc') — runs STAR-Realloc
+%   run_star_mc()  — runs STAR (BDTR initial allocation + STAR recovery).
+%   STAR-Full and STAR-Init+BDTR-Realloc were removed in v2-fixes.
 %
 % Strategy fixed at Random ('random'), interruption strength fixed at 0.55.
 % Mirrors V2/BDTR/matlab/run_bdtr_mc.m exactly.
 
 if nargin < 1 || isempty(starMode)
-    starMode = 'star-full';
+    starMode = 'star-realloc';  % v2-fixes: STAR-Full removed from the primary comparison
 end
 
 starDir = fileparts(mfilename('fullpath'));
@@ -38,20 +37,14 @@ nSc       = numel(cfgExp.scenarios.names);
 nRuns     = cfgExp.montecarlo.nRuns;
 totalRuns = nSc * nRuns;
 
-nCols  = 32;
+nCols  = 40;
 rows   = cell(totalRuns, nCols);
 rowIdx = 0;
 
-switch lower(starMode)
-    case 'star-full'
-        algoLabel = 'STAR-Full';
-    case 'star-realloc'
-        algoLabel = 'STAR-Realloc';
-    case 'star-init-bdtr-realloc'
-        algoLabel = 'STAR-Init+BDTR-Realloc';
-    otherwise
-        error('run_star_mc:badMode', 'Unknown mode: %s', starMode);
+if ~strcmpi(starMode, 'star-realloc')
+    error('run_star_mc:badMode', 'Only star-realloc is supported (STAR-Full and STAR-Init+BDTR-Realloc removed).');
 end
+algoLabel = 'STAR';
 
 fprintf('====================================================================================\n');
 fprintf('  %s MONTE CARLO EXPERIMENT: %d RUNS (%d scenarios x %d seeds; %s, I=%.2f)\n', ...
@@ -100,6 +93,8 @@ for scIdx = 1:nSc
             m.reallocationCount, m.preemptionCount, m.meanCompletionTime, ...
             m.R_task, m.R_time, m.CRI, m.throughputRecovery, ...
             m.meanPostCompTime, m.R_time_legacy, m.CRI_legacy, ...
+                    m.overloadExecSteps, m.overloadUavSteps, m.overloadActivations, ...
+                    m.nCompleted, m.nImpossible, m.nDeadlineMiss, m.nUnfinished, m.completionRateFeasible, ...
             m.solver_ms_median, m.solver_ms_p95, ...
             m.screened_count, m.displaced_count, string(starMode) ...
         };
@@ -118,19 +113,14 @@ varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_c
     'reallocationCount', 'preemptionCount', 'meanCompletionTime', ...
     'R_task', 'R_time', 'CRI', 'throughputRecovery', ...
     'meanPostCompTime', 'R_time_legacy', 'CRI_legacy', ...
+    'overloadExecSteps', 'overloadUavSteps', 'overloadActivations', ...
+    'nCompleted', 'nImpossible', 'nDeadlineMiss', 'nUnfinished', 'completionRateFeasible', ...
     'solver_ms_median', 'solver_ms_p95', ...
     'screened_count', 'displaced_count', 'mode'};
 
 resultsTable = cell2table(rows, 'VariableNames', varNames);
 
-switch lower(starMode)
-    case 'star-full'
-        csvName = 'star_full_mc_runs.csv';
-    case 'star-realloc'
-        csvName = 'star_realloc_mc_runs.csv';
-    case 'star-init-bdtr-realloc'
-        csvName = 'star_init_bdtr_realloc_mc_runs.csv';
-end
+csvName = 'star_realloc_mc_runs.csv';
 csvPath = fullfile(outDir, csvName);
 writetable(resultsTable, csvPath);
 fprintf('Saved %d rows to %s\n\n', height(resultsTable), csvPath);

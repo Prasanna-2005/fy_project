@@ -5,13 +5,15 @@ function [uavs, tasks, U_out, planLog] = star_plan(uavs, tasks, U_in, affectedUA
 %   [uavs, tasks, U_out, planLog] = star_plan(uavs, tasks, U_in, affectedUAVs, t, cfg, opts, D_dist)
 %
 %   Aligned to move_fleet_step.m discrete-tick physics (dt = cfg.sim.dt).
+%   The planner uses nominal task execution times; overload stretching remains
+%   part of the simulated physics only.
 %   U_in:    unassigned task indices
 %   U_out:   tasks still unassigned after planning
 %   planLog: struct with timing and diagnostics
 
 tPlanStart = tic;
 
-[delta, nomCap] = overload_params(cfg);
+[~, nomCap] = overload_params(cfg);  % used only by Phase C queue-overload objective
 dt = 1;
 if isfield(cfg, 'sim') && isfield(cfg.sim, 'dt') && ~isempty(cfg.sim.dt)
     dt = cfg.sim.dt;
@@ -19,7 +21,6 @@ end
 
 N_U = numel(uavs);
 N_K = numel(tasks);
-tEnd = cfg.sim.tEnd;
 v_all = [uavs.speed];
 
 % ---- Build task data arrays for fast access ----
@@ -34,28 +35,11 @@ else
 end
 taskPriority  = [tasks.priority]';
 
-% ---- Discrete execution durations ----
+% ---- Discrete nominal execution durations ----
 if dt > 0
     tauNom = ceil(taskExec / dt) * dt;
-    if delta > 0 && delta < 1
-        tauStr = ceil((taskExec / delta) / dt) * dt;
-    else
-        tauStr = tauNom;
-    end
 else
     tauNom = taskExec;
-    if delta > 0 && delta < 1
-        tauStr = taskExec / delta;
-    else
-        tauStr = tauNom;
-    end
-end
-deltaExec = tauStr - tauNom;
-
-% Ablation A1: thresholdBlind forces s_j = 1, s_k = 1, delta_c = 0, relief = 0 everywhere in planner
-if opts.thresholdBlind
-    tauStr    = tauNom;
-    deltaExec = zeros(size(tauNom));
 end
 
 % ---- Precompute pairwise task discrete travel-time matrix D_tt ----
@@ -150,11 +134,7 @@ for i = 1:N_U
             ~isnan(tasks(aTask).arrivalTime)
         locked(i) = aTask;
         Qs{i} = reshape(fullQ(2:end), 1, []);
-        if opts.thresholdBlind
-            effectiveExec = tasks(aTask).execTime;
-        else
-            effectiveExec = stretched_exec(tasks(aTask).execTime, numel(fullQ), delta, nomCap);
-        end
+        effectiveExec = tasks(aTask).execTime;
         if dt > 0
             t0_arr(i) = max(t, tasks(aTask).arrivalTime + ceil(effectiveExec / dt) * dt);
         else
@@ -203,7 +183,7 @@ end
 for si = 1:numel(scope)
     i = scope(si);
     [Q_new, U_scr] = screenFast(Qs{i}, locked(i), t0_arr(i), D_anc(i, :), D_tt_uav{i}, ...
-        tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+        tauNom, taskDeadlines);
     if ~isempty(U_scr)
         Qs{i} = reshape(Q_new, 1, []);
         U = reshape(union(U, U_scr, 'stable'), 1, []);
@@ -226,18 +206,14 @@ U = reshape(sort(unique(U)), 1, []);
 infos = cell(1, N_U);
 for i = 1:N_U
     infos{i} = refreshFast(Qs{i}, locked(i), t0_arr(i), D_anc(i, :), D_tt_uav{i}, ...
-        tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+        tauNom, taskDeadlines);
 end
 
-% Compute scarcity using anchor times t0_arr
-SP = computeScarcityFast(remMask, taskExec, capMatrix, reqMatrix, t0_arr, tEnd, nPayloads, opts.theta_max);
-
 % ================================================================
-% PHASE A: Column-Cached Opportunity-Cost Insertion
+% PHASE A: Column-Cached Cheapest-Cost Insertion
 % ================================================================
 best_p = zeros(N_K, N_U);
 best_c = inf(N_K, N_U);
-best_m = -inf(N_K, N_U);
 
 for ui = 1:numel(U)
     k = U(ui);
@@ -248,75 +224,21 @@ for ui = 1:numel(U)
 end
 
 while ~isempty(U)
-    if opts.useOppCost
-        bestTier = -1;
-        bestKey  = -Inf;
-        bestK    = Inf;
-        bestI    = Inf;
-        bestP    = Inf;
-
-        for ui = 1:numel(U)
-            k = U(ui);
-            c1 = Inf; c2 = Inf;
-            i1 = Inf; m1 = -Inf; p1 = Inf;
-            nFeas = 0;
-
-            for i = 1:N_U
-                cst = best_c(k, i);
-                if cst < Inf
-                    nFeas = nFeas + 1;
-                    if cst < c1
-                        c2 = c1;
-                        c1 = cst;
-                        i1 = i;
-                        m1 = best_m(k, i);
-                        p1 = best_p(k, i);
-                    elseif cst < c2
-                        c2 = cst;
-                    end
-                end
-            end
-
-            if nFeas == 0; continue; end
-
-            if nFeas == 1
-                tier = 1;
-                key = taskPriority(k) * opts.nu / (m1 + opts.tau_bar);
-            else
-                tier = 0;
-                key = taskPriority(k) * ((c2 - c1) + opts.nu / (m1 + opts.tau_bar));
-            end
-
-            isBetter = (tier > bestTier) || ...
-                       (tier == bestTier && key > bestKey) || ...
-                       (tier == bestTier && key == bestKey && ...
-                        (k < bestK || (k == bestK && (i1 < bestI || (i1 == bestI && p1 < bestP)))));
-            if isBetter
-                bestTier = tier;
-                bestKey  = key;
-                bestK    = k;
-                bestI    = i1;
-                bestP    = p1;
+    bestCost = Inf;
+    bestK = 0;
+    bestI = 0;
+    for ui = 1:numel(U)
+        k = U(ui);
+        for i = 1:N_U
+            cst = best_c(k, i);
+            if cst < bestCost || (cst == bestCost && (k < bestK || (k == bestK && i < bestI)))
+                bestCost = cst;
+                bestK = k;
+                bestI = i;
             end
         end
-        if bestK == Inf; break; end
-    else
-        bestCost = Inf;
-        bestK = 0;
-        bestI = 0;
-        for ui = 1:numel(U)
-            k = U(ui);
-            for i = 1:N_U
-                cst = best_c(k, i);
-                if cst < bestCost || (cst == bestCost && (k < bestK || (k == bestK && i < bestI)))
-                    bestCost = cst;
-                    bestK = k;
-                    bestI = i;
-                end
-            end
-        end
-        if bestK == 0; break; end
     end
+    if bestK == 0; break; end
 
     k_star = bestK;
     i_star = bestI;
@@ -328,7 +250,7 @@ while ~isempty(U)
     tasks(k_star).status = 'assigned';
 
     infos{i_star} = refreshFast(Qs{i_star}, locked(i_star), t0_arr(i_star), D_anc(i_star, :), ...
-        D_tt_uav{i_star}, tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+        D_tt_uav{i_star}, tauNom, taskDeadlines);
 
     U = reshape(U(U ~= k_star), 1, []);
 
@@ -472,7 +394,7 @@ if opts.enableRefine && N_K > 0
         for tIdx = 1:numel(touchedUAVs)
             ti = touchedUAVs(tIdx);
             infos{ti} = refreshFast(Qs{ti}, locked(ti), t0_arr(ti), D_anc(ti, :), ...
-                D_tt_uav{ti}, tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+                D_tt_uav{ti}, tauNom, taskDeadlines);
         end
         if traceRefineFlag
             lamAfter = computeLambda();
@@ -499,7 +421,7 @@ if opts.enableRefine && N_K > 0
                         D_tt_ti  = D_tt_uav{ti};
                         for pp = 1:(info_ti.n + 1)
                             [cst, ~, ~] = evalInsertFast(k, pp, info_ti, D_anc_ti, D_tt_ti, ...
-                                tauNom, tauStr, deltaExec, taskDeadlines, opts, SP(k, ti), u0(k), ti, lambda_m_eff);
+                                tauNom, taskDeadlines, opts, u0(k), ti, lambda_m_eff);
                             if cst < Inf
                                 wk = taskPriority(k);
                                 if wk > bestW || (wk == bestW && cst < bestCostU) || ...
@@ -523,7 +445,7 @@ if opts.enableRefine && N_K > 0
                     tasks(bestKU).assignedUAV = bestIU;
                     tasks(bestKU).status = 'assigned';
                     infos{bestIU} = refreshFast(Qs{bestIU}, locked(bestIU), t0_arr(bestIU), D_anc(bestIU, :), ...
-                        D_tt_uav{bestIU}, tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+                        D_tt_uav{bestIU}, tauNom, taskDeadlines);
                     U = reshape(U(U ~= bestKU), 1, []);
                     if traceRefineFlag
                         lamAfter = computeLambda();
@@ -582,23 +504,19 @@ planLog.refineTrace = refineTrace;
         info_i   = infos{i};
         D_anc_i  = D_anc(i, :);
         D_tt_i   = D_tt_uav{i};
-        sp_ki    = SP(k, i);
         u0_k     = u0(k);
         bestCostKI = Inf;
         bestPosKI  = 0;
-        bestMarKI  = -Inf;
         for pp = 1:(info_i.n + 1)
-            [c_val, m_val, ~] = evalInsertFast(k, pp, info_i, D_anc_i, D_tt_i, ...
-                tauNom, tauStr, deltaExec, taskDeadlines, opts, sp_ki, u0_k, i, lambda_m_eff);
+            c_val = evalInsertFast(k, pp, info_i, D_anc_i, D_tt_i, ...
+                tauNom, taskDeadlines, opts, u0_k, i, lambda_m_eff);
             if c_val < bestCostKI || (c_val == bestCostKI && pp < bestPosKI)
                 bestCostKI = c_val;
                 bestPosKI  = pp;
-                bestMarKI  = m_val;
             end
         end
         best_p(k, i) = bestPosKI;
         best_c(k, i) = bestCostKI;
-        best_m(k, i) = bestMarKI;
     end
 
     function res = computeBestIntraUAV(i)
@@ -616,7 +534,7 @@ planLog.refineTrace = refineTrace;
             for p = pLo:pHi
                 if p == r; continue; end
                 [feas, dT] = evalIntraFast(r, p, info_i, D_anc_i, D_tt_i, ...
-                    tauNom, tauStr, taskDeadlines);
+                    tauNom, taskDeadlines);
                 if feas && dT < bL3
                     bL3 = dT;
                     res.dL2 = 0;
@@ -656,16 +574,15 @@ planLog.refineTrace = refineTrace;
             if mig_cnt(v_task) >= opts.m_max || ~canDo(v_task, j)
                 continue;
             end
-            g_r = removalGainFast(r, info_i, D_anc_i, D_tt_i, deltaExec);
+            g_r = removalGainFast(r, info_i, D_anc_i, D_tt_i);
 
             bestCostJ = Inf;
             bestPosJ  = 0;
             bestBtotJ = Inf;
-            sp_vj = SP(v_task, j);
             u0_v  = u0(v_task);
             for pp = 1:(n_j + 1)
                 [cst, ~, bt] = evalInsertFast(v_task, pp, info_j, D_anc_j, D_tt_j, ...
-                    tauNom, tauStr, deltaExec, taskDeadlines, opts, sp_vj, u0_v, j, lambda_m_eff);
+                    tauNom, taskDeadlines, opts, u0_v, j, lambda_m_eff);
                 if cst < bestCostJ || (cst == bestCostJ && pp < bestPosJ)
                     bestCostJ = cst;
                     bestPosJ  = pp;
@@ -711,7 +628,7 @@ planLog.refineTrace = refineTrace;
                 if any(visited == vv); continue; end
                 cntCand = cntCand + 1;
                 candTasks(cntCand) = vv;
-                candGains(cntCand) = removalGainFast(rr, info_i, D_anc_i, D_tt_i, deltaExec);
+                candGains(cntCand) = removalGainFast(rr, info_i, D_anc_i, D_tt_i);
             end
             if cntCand == 0; continue; end
             candTasks = candTasks(1:cntCand);
@@ -738,16 +655,15 @@ planLog.refineTrace = refineTrace;
 
                 Qs{i} = Qs{i}(Qs{i} ~= vv);
                 infos{i} = refreshFast(Qs{i}, locked(i), t0_arr(i), D_anc_i, D_tt_i, ...
-                    tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+                    tauNom, taskDeadlines);
 
                 bestCK = Inf;
                 bestPK = 0;
                 info_i_mod = infos{i};
-                sp_ki = SP(k, i);
                 u0_k  = u0(k);
                 for pp = 1:(info_i_mod.n + 1)
                     [cst, ~, ~] = evalInsertFast(k, pp, info_i_mod, D_anc_i, D_tt_i, ...
-                        tauNom, tauStr, deltaExec, taskDeadlines, opts, sp_ki, u0_k, i, lambda_m_eff);
+                        tauNom, taskDeadlines, opts, u0_k, i, lambda_m_eff);
                     if cst < bestCK || (cst == bestCK && pp < bestPK)
                         bestCK = cst;
                         bestPK = pp;
@@ -760,7 +676,7 @@ planLog.refineTrace = refineTrace;
                     tasks(k).assignedUAV = i;
                     tasks(k).status = 'assigned';
                     infos{i} = refreshFast(Qs{i}, locked(i), t0_arr(i), D_anc_i, D_tt_i, ...
-                        tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+                        tauNom, taskDeadlines);
 
                     % 1. Direct relocation of vv to best (j != i, p') minimizing EVAL
                     bestRelocCost = Inf;
@@ -772,10 +688,9 @@ planLog.refineTrace = refineTrace;
                         info_j  = infos{j};
                         D_anc_j = D_anc(j, :);
                         D_tt_j  = D_tt_uav{j};
-                        sp_vj   = SP(vv, j);
                         for pp = 1:(info_j.n + 1)
                             [cst, ~, ~] = evalInsertFast(vv, pp, info_j, D_anc_j, D_tt_j, ...
-                                tauNom, tauStr, deltaExec, taskDeadlines, opts, sp_vj, u0_v, j, lambda_m_eff);
+                                tauNom, taskDeadlines, opts, u0_v, j, lambda_m_eff);
                             if cst < bestRelocCost || (cst == bestRelocCost && (j < bestRelocJ || (j == bestRelocJ && pp < bestRelocP)))
                                 bestRelocCost = cst;
                                 bestRelocJ = j;
@@ -790,7 +705,7 @@ planLog.refineTrace = refineTrace;
                         tasks(vv).assignedUAV = bestRelocJ;
                         tasks(vv).status = 'assigned';
                         infos{bestRelocJ} = refreshFast(Qs{bestRelocJ}, locked(bestRelocJ), t0_arr(bestRelocJ), ...
-                            D_anc(bestRelocJ, :), D_tt_uav{bestRelocJ}, tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+                            D_anc(bestRelocJ, :), D_tt_uav{bestRelocJ}, tauNom, taskDeadlines);
                         ok = true;
                         v_displaced = 0;
                         return;
@@ -852,11 +767,9 @@ end
 
 %% ===================== FAST LOCAL SUBFUNCTIONS =====================
 
-function info = refreshFast(Q, locked, t0, D_anc_i, D_tt_i, tauNom, tauStr, ~, taskDeadlines, nomCap)
+function info = refreshFast(Q, locked, t0, D_anc_i, D_tt_i, tauNom, taskDeadlines)
 n = numel(Q);
 c_i = (locked > 0);
-e_i = n - nomCap;
-q_i = n + 1 - nomCap;
 
 C        = zeros(1, n);
 slack    = zeros(1, n);
@@ -866,11 +779,7 @@ if n > 0
     C_prev = t0;
     for j = 1:n
         kj = Q(j);
-        if j <= e_i
-            exec_j = tauStr(kj);
-        else
-            exec_j = tauNom(kj);
-        end
+        exec_j = tauNom(kj);
         execUsed(j) = exec_j;
         if j == 1
             tt = D_anc_i(kj);
@@ -897,38 +806,23 @@ for j = n:-1:1
     end
 end
 
-G = zeros(1, n);
-if q_i >= 1 && q_i <= n
-    G(q_i) = slack(q_i);
-    for r = (q_i + 1):n
-        if slack(r) < G(r - 1)
-            G(r) = slack(r);
-        else
-            G(r) = G(r - 1);
-        end
-    end
-end
-
 info.n        = n;
 info.c_i      = c_i;
 info.Q        = Q;
 info.locked   = locked;
 info.t0       = t0;
-info.e_i      = e_i;
-info.q_i      = q_i;
 info.C        = C;
 info.slack    = slack;
 info.execUsed = execUsed;
 info.F        = F;
-info.G        = G;
 info.T_i      = T_i;
 end
 
-function [Q_new, U_scr] = screenFast(Q, locked, t0, D_anc_i, D_tt_i, tauNom, tauStr, deltaExec, taskDeadlines, nomCap)
+function [Q_new, U_scr] = screenFast(Q, locked, t0, D_anc_i, D_tt_i, tauNom, taskDeadlines)
 U_scr = [];
 Q_new = Q;
 while true
-    info = refreshFast(Q_new, locked, t0, D_anc_i, D_tt_i, tauNom, tauStr, deltaExec, taskDeadlines, nomCap);
+    info = refreshFast(Q_new, locked, t0, D_anc_i, D_tt_i, tauNom, taskDeadlines);
     n = info.n;
     found = false;
     for j = n:-1:1
@@ -945,10 +839,9 @@ while true
 end
 end
 
-function [cost, margin, b_tot] = evalInsertFast(k, p, info, D_anc_i, D_tt_i, tauNom, tauStr, deltaExec, taskDeadlines, opts, SP_ki, u0_k, uav_i, lambda_m_eff)
+function [cost, margin, b_tot] = evalInsertFast(k, p, info, D_anc_i, D_tt_i, tauNom, taskDeadlines, opts, u0_k, uav_i, lambda_m_eff)
 Q   = info.Q;
 n   = info.n;
-q_i = info.q_i;
 
 if p == 1
     C_prev = info.t0;
@@ -975,32 +868,9 @@ else
     end
 end
 
-if opts.thresholdBlind
-    exec_k = tauNom(k);
-    delta_c = 0;
-elseif q_i >= 1 && p <= q_i
-    exec_k = tauStr(k);
-    delta_c = 0;
-elseif q_i >= 1 && p > q_i
-    exec_k = tauNom(k);
-    delta_c = deltaExec(Q(q_i));
-else
-    exec_k = tauNom(k);
-    delta_c = 0;
-end
-
-b_tot = fin + fout - sh + exec_k + delta_c;
-C_k   = C_prev + delta_c + fin + exec_k;
-
-if delta_c > 0
-    mid_slack = info.G(p - 1) - delta_c;
-    if mid_slack < 0
-        cost = Inf; margin = -Inf; b_tot = Inf;
-        return;
-    end
-else
-    mid_slack = Inf;
-end
+exec_k = tauNom(k);
+b_tot = fin + fout - sh + exec_k;
+C_k   = C_prev + fin + exec_k;
 
 s_k_slack = taskDeadlines(k) - C_k;
 if s_k_slack < 0
@@ -1016,17 +886,14 @@ end
 
 margin = s_k_slack;
 if tail_slack < margin; margin = tail_slack; end
-if mid_slack < margin;  margin = mid_slack;  end
 
 cost = b_tot * (1 + opts.mu / (margin + opts.tau_bar)) ...
-     + opts.kappa_s * exec_k * SP_ki ...
      + lambda_m_eff * (uav_i ~= u0_k);
 end
 
-function g_r = removalGainFast(r, info, D_anc_i, D_tt_i, deltaExec)
+function g_r = removalGainFast(r, info, D_anc_i, D_tt_i)
 Q   = info.Q;
 n   = info.n;
-e_i = info.e_i;
 k_r = Q(r);
 
 if r == 1
@@ -1052,16 +919,10 @@ else
     end
 end
 
-if e_i >= 1 && r > e_i && e_i <= n
-    relief = deltaExec(Q(e_i));
-else
-    relief = 0;
+g_r = (fin + fout - sh) + info.execUsed(r);
 end
 
-g_r = (fin + fout - sh) + info.execUsed(r) + relief;
-end
-
-function [feasible, dT] = evalIntraFast(r, p, info, D_anc_i, D_tt_i, tauNom, tauStr, taskDeadlines)
+function [feasible, dT] = evalIntraFast(r, p, info, D_anc_i, D_tt_i, tauNom, taskDeadlines)
 if r == p
     feasible = true; dT = 0;
     return;
@@ -1069,7 +930,6 @@ end
 
 Q   = info.Q;
 n   = info.n;
-e_i = info.e_i;
 
 if p < r
     a = p; b = r;
@@ -1088,11 +948,7 @@ end
 for jj = 1:(b - a + 1)
     j = a + jj - 1;
     kj = Q_sub(jj);
-    if j <= e_i
-        exec_j = tauStr(kj);
-    else
-        exec_j = tauNom(kj);
-    end
+    exec_j = tauNom(kj);
     if jj == 1
         if a == 1
             tt = D_anc_i(kj);
@@ -1126,35 +982,4 @@ if info.F(b + 1) < dT
     return;
 end
 feasible = true;
-end
-
-function SP = computeScarcityFast(remMask, taskExec, capMatrix, reqMatrix, t0_arr, tEnd, nPayloads, theta_max)
-N_K = numel(remMask);
-N_U = size(capMatrix, 1);
-
-T_rem = max(tEnd - t0_arr, eps);
-theta = zeros(1, nPayloads);
-for l = 1:nPayloads
-    num = sum(taskExec(remMask(:) & reqMatrix(:, l)));
-    den = sum(T_rem(capMatrix(:, l)'));
-    if den > 0
-        theta(l) = num / den;
-    else
-        theta(l) = theta_max;
-    end
-end
-
-theta_capped = min(theta, theta_max);
-SP = zeros(N_K, N_U);
-remIdx = find(remMask);
-for idx = 1:numel(remIdx)
-    k = remIdx(idx);
-    notReq = ~reqMatrix(k, :);
-    for i = 1:N_U
-        mask = capMatrix(i, :) & notReq;
-        if any(mask)
-            SP(k, i) = sum(theta_capped(mask));
-        end
-    end
-end
 end

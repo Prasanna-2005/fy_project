@@ -1,5 +1,5 @@
 function make_comparison_plots()
-% MAKE_COMPARISON_PLOTS  Generate 3 comparison figures (300 DPI PNG + FIG)
+% MAKE_COMPARISON_PLOTS  Generate 4 comparison figures (300 DPI PNG + FIG)
 %   comparing BDTR vs. STAR in V2/comparison_plots/.
 %   Reads only from precomputed CSVs (BDTR/results, STAR/results).
 %   Uses strictly "BDTR" and "STAR" labels everywhere.
@@ -16,8 +16,8 @@ end
 
 TbA = readtable(fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs.csv'), 'TextType', 'string');
 TbM = readtable(fullfile(rootDir, 'BDTR', 'results', 'montecarlo', 'bdtr_mc_runs.csv'), 'TextType', 'string');
-TsA = readtable(fullfile(rootDir, 'STAR', 'results', 'attack', 'star_full_attack_runs.csv'), 'TextType', 'string');
-TsM = readtable(fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_full_mc_runs.csv'), 'TextType', 'string');
+TsA = readtable(fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv'), 'TextType', 'string');
+TsM = readtable(fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_realloc_mc_runs.csv'), 'TextType', 'string');
 
 colBdtr = [0.80, 0.32, 0.16];  % Burnt orange
 colStar = [0.08, 0.42, 0.70];  % Deep blue
@@ -25,7 +25,8 @@ colStar = [0.08, 0.42, 0.70];  % Deep blue
 files = {};
 files = [files, makeComp1CompletionRate(TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
 files = [files, makeComp2AttackTrends(TbA, TsA, cfgExp, colBdtr, colStar, outDir)];
-files = [files, makeComp3ResilienceSpace(TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
+files = [files, makeComp3FeasibleCompletion(TbA, TsA, TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
+files = [files, makeComp4FailureCauses(TbA, TsA, TbM, TsM, cfgExp, outDir)];
 
 fprintf('\n====================================================================================\n');
 fprintf('  MAKE_COMPARISON_PLOTS COMPLETE (%d files written to %s)\n', numel(files), outDir);
@@ -203,130 +204,94 @@ lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.65 0.65 0.65];
 files = saveFigureBoth(hFig, outDir, 'comp2_attack_trends', 300);
 end
 
-%% ================= COMP 3: RESILIENCE SPACE (R_time vs R_task) =================
-function files = makeComp3ResilienceSpace(TbM, TsM, cfgExp, colBdtr, colStar, outDir)
-scenarios = cfgExp.scenarios.names;
-xLim = [0.35, 0.85];
-yLim = [0.45, 1.00];
-criLevels = [0.50, 0.60, 0.70, 0.80];
+%% ================= COMP 3: FEASIBLE COMPLETION (BDTR vs STAR) =================
+function files = makeComp3FeasibleCompletion(TbA, TsA, TbM, TsM, cfgExp, colBdtr, colStar, outDir)
+% Markers: mean completion over feasible tasks, completed / (total - impossible),
+% with 95% CI. Faint bars: mean completion over all tasks. The connecting line
+% is the gap between the two.
+scenarios   = cfgExp.scenarios.names;
+stratCodes  = {cfgExp.strategies.code};
+stratLabels = {cfgExp.strategies.label};
+strengths   = cfgExp.attack.strengths;
+algCols     = [colBdtr; colStar];
+markers     = {'o', 's'};
 
-hFig = figure('Name', 'Comparison 3: Resilience Space (BDTR vs STAR)', 'Color', 'w', ...
-    'Visible', 'off', 'Position', [70, 70, 1220, 560]);
+hFig = figure('Name', 'Comparison 3: Feasible Completion (BDTR vs STAR)', 'Color', 'w', ...
+    'Visible', 'off', 'Position', [40, 40, 1450, 850]);
 try hFig.Theme = 'light'; catch, end
-tl = tiledlayout(hFig, 1, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
-title(tl, 'Resilience Space: BDTR vs. STAR (Monte Carlo, n = 300 paired seeds, Random @ 0.55)', ...
+tl = tiledlayout(hFig, 2, 1, 'Padding', 'compact', 'TileSpacing', 'compact');
+title(tl, 'Completion over Feasible Tasks: BDTR vs. STAR', ...
     'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0]);
+subtitle(tl, 'Markers: feasible tasks (mean ± 95% CI). Faint bars: all tasks. Vertical line: gap between the two.', ...
+    'FontSize', 11, 'Interpreter', 'none');
 
-hLegB = gobjects(1);
-hLegS = gobjects(1);
-hLegC = gobjects(1);
-
-% Label anchor x-coordinates in empty margins along CRI = 0.5*(x + y) => y = 2*CRI - x
-criLabelX = [0.372, 0.372, 0.430, 0.630];
-
+hLeg = gobjects(1, 4);
 for si = 1:numel(scenarios)
-    sc    = scenarios{si};
+    sc = scenarios{si};
     scDef = cfgExp.scenarios.(sc);
-    ax    = nexttile(tl, si);
+    ax = nexttile(tl, si);
     hold(ax, 'on');
 
-    mB = strcmpi(TbM.scenario, sc);
-    mS = strcmpi(TsM.scenario, sc);
-
-    rtB = TbM.R_time(mB); rkB = TbM.R_task(mB); criB = TbM.CRI(mB);
-    rtS = TsM.R_time(mS); rkS = TsM.R_task(mS); criS = TsM.CRI(mS);
-
-    % 1. CRI iso-contours (CRI = 0.5*R_time + 0.5*R_task => y = 2*c - x)
-    xGrid = linspace(xLim(1), xLim(2), 200);
-    for li = 1:numel(criLevels)
-        cVal = criLevels(li);
-        yLine = 2 * cVal - xGrid;
-        inBox = (yLine >= yLim(1)) & (yLine <= yLim(2));
-        hTmp = plot(ax, xGrid(inBox), yLine(inBox), '--', 'Color', [0.58 0.58 0.58], ...
-            'LineWidth', 1.1, 'HandleVisibility', 'off');
-        if si == 1 && li == 1
-            hLegC = hTmp;
+    groups = {};
+    x = 0; xt = []; labels = {};
+    for ri = 1:numel(stratCodes)
+        for ci = 1:numel(strengths)
+            x = x + 1;
+            mB = strcmpi(TbA.scenario, sc) & strcmpi(TbA.strategy_code, stratCodes{ri}) & abs(TbA.strength - strengths(ci)) < 1e-9;
+            mS = strcmpi(TsA.scenario, sc) & strcmpi(TsA.strategy_code, stratCodes{ri}) & abs(TsA.strength - strengths(ci)) < 1e-9;
+            groups{end+1} = {TbA(mB, :), TsA(mS, :)}; %#ok<AGROW>
+            xt(end+1) = x; %#ok<AGROW>
+            labels{end+1} = sprintf('%s %.2f', stratLabels{ri}, strengths(ci)); %#ok<AGROW>
         end
-        lx = criLabelX(li);
-        ly = 2 * cVal - lx;
-        if ly >= yLim(1) + 0.01 && ly <= yLim(2) - 0.01
-            text(ax, lx, ly, sprintf('CRI = %.2f', cVal), ...
-                'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle', ...
-                'FontSize', 8.5, 'FontWeight', 'bold', 'Color', [0.36 0.36 0.36], ...
-                'BackgroundColor', [1 1 1], 'Margin', 1.5);
+        x = x + 0.35;
+    end
+    x = x + 1.25;
+    groups{end+1} = {TbM(strcmpi(TbM.scenario, sc), :), TsM(strcmpi(TsM.scenario, sc), :)}; %#ok<AGROW>
+    xt(end+1) = x; %#ok<AGROW>
+    labels{end+1} = sprintf('MC %s %.2f', cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength); %#ok<AGROW>
+    xline(ax, (xt(end-1) + x) / 2, ':', 'Color', [0.4 0.4 0.4], 'LineWidth', 1.2, 'HandleVisibility', 'off');
+
+    for g = 1:numel(groups)
+        for k = 1:2
+            T = groups{g}{k};
+            assert(height(T) > 0, 'No rows for feasible completion plot.');
+            xx = xt(g) + (k - 1.5) * 0.40;
+            muA = 100 * mean(T.completionRate);
+            feaV = 100 * T.completionRateFeasible;
+            muF = mean(feaV, 'omitnan');
+            ciF = 1.95996 * std(feaV, 'omitnan') / sqrt(sum(~isnan(feaV)));
+            hb = patch(ax, [xx-0.17 xx+0.17 xx+0.17 xx-0.17], [0 0 muA muA], 1 - 0.35 * (1 - algCols(k, :)), 'EdgeColor', 'none');
+            plot(ax, [xx, xx], [muA, muF], '-', 'Color', algCols(k, :), 'LineWidth', 1.6);
+            errorbar(ax, xx, muF, ciF, 'Color', algCols(k, :), 'LineStyle', 'none', 'LineWidth', 1.1, 'CapSize', 6);
+            hm = plot(ax, xx, muF, markers{k}, 'MarkerSize', 7.5, 'MarkerFaceColor', algCols(k, :), ...
+                'MarkerEdgeColor', [1 1 1], 'LineWidth', 0.8);
+            text(ax, xx, muF + ciF + 1.5, sprintf('%.1f', muF), 'HorizontalAlignment', 'center', ...
+                'VerticalAlignment', 'bottom', 'FontSize', 8, 'FontWeight', 'bold', 'Color', 0.8 * algCols(k, :));
+            text(ax, xx, muA - 3, sprintf('%.1f', muA), 'HorizontalAlignment', 'center', ...
+                'VerticalAlignment', 'top', 'FontSize', 8, 'Color', [0.15 0.15 0.15]);
+            if si == 1 && g == 1
+                hLeg(k) = hm;
+                hLeg(k + 2) = hb;
+            end
         end
     end
-
-    % 2. Semi-transparent scatter clouds
-    scatter(ax, rtB, rkB, 20, colBdtr, 'filled', 'MarkerFaceAlpha', 0.25, ...
-        'MarkerEdgeColor', 'none', 'HandleVisibility', 'off');
-    scatter(ax, rtS, rkS, 20, colStar, 'filled', 'MarkerFaceAlpha', 0.25, ...
-        'MarkerEdgeColor', 'none', 'HandleVisibility', 'off');
-
-    % 3. 1-SD covariance ellipses
-    drawCovEllipse(ax, rtB, rkB, colBdtr);
-    drawCovEllipse(ax, rtS, rkS, colStar);
-
-    % 4. Mean centroids & shift arrow
-    mxB = mean(rtB); myB = mean(rkB);
-    mxS = mean(rtS); myS = mean(rkS);
-
-    quiver(ax, mxB, myB, mxS - mxB, myS - myB, 0, ...
-        'Color', [0.12 0.12 0.12], 'LineWidth', 1.8, 'MaxHeadSize', 0.35, ...
-        'HandleVisibility', 'off');
-
-    hCentB = plot(ax, mxB, myB, 'd', 'MarkerSize', 10, 'MarkerFaceColor', colBdtr, ...
-        'MarkerEdgeColor', [0 0 0], 'LineWidth', 1.3, 'DisplayName', 'BDTR');
-    hCentS = plot(ax, mxS, myS, 'p', 'MarkerSize', 13, 'MarkerFaceColor', colStar, ...
-        'MarkerEdgeColor', [0 0 0], 'LineWidth', 1.2, 'DisplayName', 'STAR');
-
-    if si == 1
-        hLegB = hCentB;
-        hLegS = hCentS;
-    end
-
-    % Annotation box in clean bottom-right corner
-    dRt  = mxS - mxB;
-    dRk  = myS - myB;
-    dCri = mean(criS) - mean(criB);
-    shiftTxt = sprintf('Mean Shift (BDTR -> STAR)\n\\DeltaR_{time}: +%.3f\n\\DeltaR_{task}: +%.3f\n\\DeltaCRI:   +%.3f', ...
-        dRt, dRk, dCri);
-    text(ax, 0.838, 0.465, shiftTxt, ...
-        'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom', ...
-        'FontSize', 9, 'FontWeight', 'bold', 'Color', [0.10 0.10 0.10], ...
-        'BackgroundColor', [0.98 0.98 0.99], 'EdgeColor', [0.65 0.65 0.65], 'Margin', 5);
-
-    xlim(ax, xLim);
-    ylim(ax, yLim);
-    set(ax, 'XTick', 0.40:0.10:0.80, 'YTick', 0.50:0.10:1.00, 'FontSize', 10, 'FontWeight', 'bold');
-    xlabel(ax, 'Time Resilience (R_{time})', 'FontWeight', 'bold');
-    if si == 1
-        ylabel(ax, 'Task Resilience (R_{task})', 'FontWeight', 'bold');
-    end
+    set(ax, 'XTick', xt, 'XTickLabel', labels, 'XTickLabelRotation', 0, 'FontSize', 9, 'FontWeight', 'bold');
+    xlim(ax, [0.4, xt(end) + 0.6]); ylim(ax, [0, 110]); yticks(ax, 0:20:100);
+    ylabel(ax, sprintf('%s\nCompletion (%%)', scDef.label), 'FontWeight', 'bold');
     title(ax, sprintf('%s (%d UAVs, %d tasks)', scDef.label, scDef.nUAV, scDef.nTasks), ...
         'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
-    grid(ax, 'on');
+    grid(ax, 'on'); ax.Layer = 'top';
     styleCleanAxes(ax);
 end
 
-lg = legend([hLegB, hLegS, hLegC], {'BDTR (runs, 1-SD ellipse, mean)', 'STAR (runs, 1-SD ellipse, mean)', 'CRI iso-contours'}, ...
-    'Orientation', 'horizontal', 'FontSize', 10.5, 'FontWeight', 'bold', 'Box', 'on');
-lg.Layout.Tile = 'north';
+lg = legend(hLeg, {'BDTR - feasible tasks', 'STAR - feasible tasks', 'BDTR - all tasks', 'STAR - all tasks'}, ...
+    'Orientation', 'horizontal', 'FontSize', 11, 'FontWeight', 'bold', 'Box', 'on');
+lg.Layout.Tile = 'south';
 lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.65 0.65 0.65];
+xlabel(tl, sprintf('Attack cells: n = %d seeds; Monte Carlo: n = %d seeds.', ...
+    cfgExp.attack.nReps, cfgExp.montecarlo.nRuns), 'FontSize', 9.5);
 
-files = saveFigureBoth(hFig, outDir, 'comp3_resilience_space', 300);
-end
-
-function drawCovEllipse(ax, x, y, col)
-mu = [mean(x), mean(y)];
-C  = cov(x, y);
-[V, D] = eig(C);
-radii = sqrt(max(0, diag(D)));
-theta = linspace(0, 2*pi, 180);
-pts = V * (radii .* [cos(theta); sin(theta)]);
-ex = mu(1) + pts(1, :);
-ey = mu(2) + pts(2, :);
-patch(ax, ex, ey, col, 'FaceAlpha', 0.08, 'EdgeColor', col, 'LineWidth', 1.8, 'HandleVisibility', 'off');
+files = saveFigureBoth(hFig, outDir, 'comp3_feasible_completion', 300);
 end
 
 %% ======================= SHARED HELPERS =======================
@@ -373,4 +338,104 @@ exportgraphics(hFig, pngPath, 'Resolution', dpi);
 savefig(hFig, figPath);
 close(hFig);
 files = {pngPath, figPath};
+end
+
+%% ================= COMP 4: FAILURE CAUSES (BDTR vs STAR) =================
+function files = makeComp4FailureCauses(TbA, TsA, TbM, TsM, cfgExp, outDir)
+% Grouped stacked bars: BDTR next to STAR. Stacks are the mean share of
+% tasks (%) that were completed, impossible, deadline misses, or unfinished
+% at the horizon (classify_failures.m). One panel per scenario for the
+% attack experiment (strategy x strength) and one for Monte Carlo.
+scenarios   = cfgExp.scenarios.names;
+stratCodes  = {cfgExp.strategies.code};
+stratLabels = {cfgExp.strategies.label};
+strengths   = cfgExp.attack.strengths;
+cols = [0.30 0.65 0.35;   % completed
+        0.55 0.55 0.58;   % impossible
+        0.85 0.33 0.25;   % deadline miss
+        0.95 0.75 0.25];  % unfinished
+names = {'Completed', 'Impossible', 'Deadline miss', 'Unfinished at horizon'};
+
+hFig = figure('Name', 'Comparison 4: Failure Causes (BDTR vs STAR)', 'Color', 'w', ...
+    'Visible', 'off', 'Position', [40, 40, 1500, 820]);
+try hFig.Theme = 'light'; catch, end
+tl = tiledlayout(hFig, 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+title(tl, 'Task Outcomes: BDTR vs. STAR (mean % of tasks; left bar BDTR, right bar STAR)', ...
+    'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0]);
+
+hLeg = gobjects(1, 4);
+for si = 1:numel(scenarios)
+    sc = scenarios{si};
+    scDef = cfgExp.scenarios.(sc);
+    % attack panel
+    ax = nexttile(tl, si);
+    hold(ax, 'on');
+    labels = {};
+    x = 0;
+    xt = [];
+    for ri = 1:numel(stratCodes)
+        for ci = 1:numel(strengths)
+            x = x + 1;
+            mB = strcmpi(TbA.scenario, sc) & strcmpi(TbA.strategy_code, stratCodes{ri}) & abs(TbA.strength - strengths(ci)) < 1e-9;
+            mS = strcmpi(TsA.scenario, sc) & strcmpi(TsA.strategy_code, stratCodes{ri}) & abs(TsA.strength - strengths(ci)) < 1e-9;
+            h = drawPair(ax, x, shareOf(TbA(mB, :)), shareOf(TsA(mS, :)), cols);
+            if si == 1 && ri == 1 && ci == 1; hLeg = h; end
+            xt(end+1) = x; %#ok<AGROW>
+            labels{end+1} = sprintf('%s %.2f', stratLabels{ri}, strengths(ci)); %#ok<AGROW>
+        end
+        x = x + 0.6;
+    end
+    set(ax, 'XTick', xt, 'XTickLabel', labels, 'XTickLabelRotation', 35, 'FontSize', 8.5, 'FontWeight', 'bold');
+    xlim(ax, [0.3, x + 0.1]); ylim(ax, [0, 100]);
+    ylabel(ax, sprintf('%s\nShare of tasks (%%)', scDef.label), 'FontWeight', 'bold');
+    title(ax, sprintf('%s - Attack experiment (n = %d seeds per cell)', scDef.label, cfgExp.attack.nReps), 'FontSize', 11.5, 'FontWeight', 'bold');
+    grid(ax, 'on'); styleCleanAxes(ax);
+
+    % MC panel
+    ax = nexttile(tl, 2 + si);
+    hold(ax, 'on');
+    mB = strcmpi(TbM.scenario, sc);
+    mS = strcmpi(TsM.scenario, sc);
+    drawPair(ax, 1, shareOf(TbM(mB, :)), shareOf(TsM(mS, :)), cols);
+    set(ax, 'XTick', 1, 'XTickLabel', {sprintf('%s %.2f', cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength)}, 'FontSize', 9.5, 'FontWeight', 'bold');
+    xlim(ax, [0.3, 1.7]); ylim(ax, [0, 100]);
+    ylabel(ax, sprintf('%s\nShare of tasks (%%)', scDef.label), 'FontWeight', 'bold');
+    title(ax, sprintf('%s - Monte Carlo (n = %d seeds)', scDef.label, cfgExp.montecarlo.nRuns), 'FontSize', 11.5, 'FontWeight', 'bold');
+    grid(ax, 'on'); styleCleanAxes(ax);
+end
+
+lg = legend(hLeg, names, 'Orientation', 'horizontal', 'FontSize', 11, 'FontWeight', 'bold', 'Box', 'on');
+lg.Layout.Tile = 'north';
+lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.65 0.65 0.65];
+files = saveFigureBoth(hFig, outDir, 'comp4_failure_causes', 300);
+end
+
+function s = shareOf(T)
+tot = T.nCompleted + T.nImpossible + T.nDeadlineMiss + T.nUnfinished;
+s = 100 * [mean(T.nCompleted ./ tot), mean(T.nImpossible ./ tot), mean(T.nDeadlineMiss ./ tot), mean(T.nUnfinished ./ tot)];
+end
+
+function h = drawPair(ax, x, sB, sS, cols)
+w = 0.36;
+hB = bar(ax, x - w/2 - 0.02, sB, w, 'stacked', 'EdgeColor', [1 1 1]);
+hS = bar(ax, x + w/2 + 0.02, sS, w, 'stacked', 'EdgeColor', [0.1 0.1 0.1], 'LineWidth', 0.8);
+h = gobjects(1, 4);
+for k = 1:4
+    hB(k).FaceColor = cols(k, :);
+    hS(k).FaceColor = cols(k, :);
+    hB(k).HandleVisibility = 'off';
+    h(k) = hS(k);
+end
+text(ax, x - w/2 - 0.02, 101.5, 'B', 'HorizontalAlignment', 'center', 'FontSize', 8, 'FontWeight', 'bold', 'Clipping', 'off');
+text(ax, x + w/2 + 0.02, 101.5, 'S', 'HorizontalAlignment', 'center', 'FontSize', 8, 'FontWeight', 'bold', 'Clipping', 'off');
+base = 0;
+for k = 1:3
+    if sB(k) >= 4
+        text(ax, x - w/2 - 0.02, base + sB(k)/2, sprintf('%.0f', sB(k)), 'HorizontalAlignment', 'center', 'FontSize', 7, 'Color', [1 1 1], 'FontWeight', 'bold');
+    end
+    if sS(k) >= 4
+        text(ax, x + w/2 + 0.02, base + sS(k)/2, sprintf('%.0f', sS(k)), 'HorizontalAlignment', 'center', 'FontSize', 7, 'Color', [1 1 1], 'FontWeight', 'bold');
+    end
+    base = base + sB(k);
+end
 end

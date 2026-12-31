@@ -117,7 +117,11 @@ function capChanges = generate_attack_events(cfg, strength, pattern, rngSeed, ti
     end
 
     % ---- Generate attack times: spread across timing window ----
-    if ~isempty(timingWindow)
+    if ~isempty(timingWindow) && isfield(cfg, 'attackTimingSec')
+        % v2-fixes: absolute attack window in seconds (independent of tEnd)
+        tMin = cfg.attackTimingSec(1);
+        tMax = cfg.attackTimingSec(2);
+    elseif ~isempty(timingWindow)
         tMin = timingWindow(1) * tEnd;
         tMax = timingWindow(2) * tEnd;
     elseif isfield(cfg, 'sim') && isfield(cfg.sim, 'attackWindow')

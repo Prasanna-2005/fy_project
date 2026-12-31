@@ -91,6 +91,7 @@ for scIdx = 1:numel(cfgExp.scenarios.names)
                 assert(baseCfg.sim.includeTravel == true, 'Expected includeTravel == true.');
                 assert(all(isfinite([baseCfg.task.deadline])), 'Expected finite deadlines.');
 
+                baseCfg.attackTimingSec = cfgExp.attack.timingWindowSec;
                 rng(atkSeed, rngAlg);
                 ev = generate_attack_events(baseCfg, strVal, sCode, atkSeed, cfgExp.attack.timingWindow);
                 assert(numel(ev) == expectSlots, ...
@@ -160,6 +161,7 @@ for scIdx = 1:numel(cfgExp.scenarios.names)
         assert(baseCfg.sim.includeTravel == true, 'Expected includeTravel == true.');
         assert(all(isfinite([baseCfg.task.deadline])), 'Expected finite deadlines.');
 
+        baseCfg.attackTimingSec = cfgExp.montecarlo.timingWindowSec;
         rng(atkSeed, rngAlg);
         ev = generate_attack_events(baseCfg, mcStrength, mcStratCode, atkSeed, mcWindow);
         assert(numel(ev) == expectSlots, ...

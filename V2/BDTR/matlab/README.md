@@ -46,7 +46,7 @@ plot_results("BDTR");
 - **Plots:** 300 dpi PNG only in `V2/BDTR/plots/`:
   1. `fig1_attack_heatmap.png` — Attack matrix heatmap (`completionRate` across 3 strategies $\times$ 3 strengths).
   2. `fig2_mc_distributions.png` — Monte Carlo completion rate distributions (`Random`, strength `0.55`, $n = 300$).
-  3. `fig3_mc_metrics.png` — Monte Carlo summary (`CRI`, `R_time`, `R_task`): mean dot and 95% $z$-interval (`mean ± 1.95996 × SD / sqrt(300)`) for `Small` and `Large` (`Random`, strength `0.55`), using shared y-axis range `[0.4, 0.8]`.
+  3. `fig3_mc_metrics.png` — Monte Carlo completion rate, completion over feasible tasks, and deadline-miss rate (`nDeadlineMiss` / total tasks), plus CRI as a secondary panel: mean and 95% interval for Small and Large (Random, strength 0.55).
      - **Printed Monte Carlo means (`n = 300`):**
        - `CRI`: Small `0.6395` (`0.639506`), Large `0.5732` (`0.573182`)
        - `R_time`: Small `0.6202` (`0.620230`), Large `0.5321` (`0.532086`)

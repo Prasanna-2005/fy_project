@@ -81,7 +81,7 @@ end
 
 if needMC
     f2 = plotFig2MCDistributions(mcTable, cfgExp, algoStr, outPlotDir);
-    f3 = plotFig3MCMetrics(mcTable, cfgExp, outPlotDir);
+    f3 = plotFig3MCMetrics(mcTable, cfgExp, outPlotDir, algoStr);
     writtenFiles = [writtenFiles, f2, f3]; %#ok<AGROW>
 end
 
@@ -138,7 +138,7 @@ end
 
 function validateMCTable(T, cfgExp, csvPath)
     reqCols = [{'scenario', 'strategy_code', 'strength', 'seed', cfgExp.metrics.primary}, ...
-               cfgExp.plotting.mcSummary.metrics];
+               {'completionRateFeasible', 'nCompleted', 'nImpossible', 'nDeadlineMiss', 'nUnfinished', 'CRI'}];
     for i = 1:numel(reqCols)
         if ~ismember(reqCols{i}, T.Properties.VariableNames)
             error('plot_results:missingColumn', 'Column "%s" missing in %s.', reqCols{i}, csvPath);
@@ -361,110 +361,89 @@ end
 
 %% ======================= FIGURE 3: MONTE CARLO METRICS SUMMARY =======================
 
-function files = plotFig3MCMetrics(T, cfgExp, outDir)
-    ms        = cfgExp.plotting.mcSummary;
-    metrics   = ms.metrics;
-    zVal      = ms.zValue;
-    yBounds   = ms.yLim;
-    scenarios = cfgExp.scenarios.names;
-    nM        = numel(metrics);
-    nSc       = numel(scenarios);
-    nExpected = cfgExp.montecarlo.nRuns;
+function files = plotFig3MCMetrics(T, cfgExp, outDir, algoStr)
+% Monte Carlo means +/- 95% CI: completion, completion over feasible tasks,
+% deadline-miss rate, and (secondary) CRI.
+zVal      = cfgExp.plotting.mcSummary.zValue;
+scenarios = cfgExp.scenarios.names;
+nSc       = numel(scenarios);
+nExpected = cfgExp.montecarlo.nRuns;
 
-    means = zeros(nM, nSc);
-    cis   = zeros(nM, nSc);
-    stds  = zeros(nM, nSc);
+total = T.nCompleted + T.nImpossible + T.nDeadlineMiss + T.nUnfinished;
+data  = [T.completionRate, T.completionRateFeasible, T.nDeadlineMiss ./ total];
+labels = {'Completion rate', 'Completion over feasible tasks', 'Deadline-miss rate (lower is better)'};
 
-    fprintf('\n--- Figure 3: Monte Carlo summary (%s, strength %.2f, n = %d) ---\n', ...
-        cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength, nExpected);
-
-    for mi = 1:nM
-        mName = metrics{mi};
-        for si = 1:nSc
-            sc    = scenarios{si};
-            scDef = cfgExp.scenarios.(sc);
-            mask  = strcmpi(T.scenario, sc) & ...
-                    strcmpi(T.strategy_code, cfgExp.montecarlo.strategyCode) & ...
-                    abs(T.strength - cfgExp.montecarlo.strength) < 1e-9;
-            vals  = T.(mName)(mask);
-            assert(numel(vals) == nExpected, 'plot_results:incompleteMCCell', ...
-                'Expected %d rows for %s/%s, found %d.', nExpected, mName, sc, numel(vals));
-            mu = mean(vals);
-            sd = std(vals);
-            ci = zVal * sd / sqrt(numel(vals));
-            means(mi, si) = mu;
-            stds(mi, si)  = sd;
-            cis(mi, si)   = ci;
-            fprintf('  %-6s | %-5s | mean = %.4f (%.6f) | 95%% CI = [%.4f, %.4f] | SD = %.6f\n', ...
-                mName, scDef.label, mu, mu, mu - ci, mu + ci, sd);
-        end
+means = zeros(3, nSc); cis = zeros(3, nSc);
+criM = zeros(1, nSc); criCI = zeros(1, nSc);
+for si = 1:nSc
+    sc = scenarios{si};
+    mask = strcmpi(T.scenario, sc) & strcmpi(T.strategy_code, cfgExp.montecarlo.strategyCode) & ...
+           abs(T.strength - cfgExp.montecarlo.strength) < 1e-9;
+    assert(sum(mask) == nExpected, 'Expected %d MC rows for %s, found %d.', nExpected, sc, sum(mask));
+    for mi = 1:3
+        v = 100 * data(mask, mi);
+        means(mi, si) = mean(v);
+        cis(mi, si) = zVal * std(v) / sqrt(numel(v));
+        fprintf('  %s fig3 %-6s metric %d: %.2f +/- %.2f\n', algoStr, sc, mi, means(mi, si), cis(mi, si));
     end
+    v = T.CRI(mask);
+    criM(si) = mean(v);
+    criCI(si) = zVal * std(v) / sqrt(numel(v));
+end
 
-    hFig = figure('Name', 'Figure 3: Monte Carlo Summary Metrics', 'Color', 'w', ...
-        'Visible', 'off', 'Position', [100, 100, 900, 560]);
-    try hFig.Theme = 'light'; catch, end
-    tl = tiledlayout(hFig, 1, 1, 'Padding', 'compact');
-    ax = nexttile(tl);
-    hold(ax, 'on');
+hFig = figure('Name', [algoStr ' Figure 3: Monte Carlo Completion and Deadline Misses'], 'Color', 'w', ...
+    'Visible', 'off', 'Position', [100, 100, 1200, 540]);
+try hFig.Theme = 'light'; catch, end
+tl = tiledlayout(hFig, 1, 4, 'Padding', 'compact', 'TileSpacing', 'compact');
+colors = {[0.18, 0.48, 0.72], [0.82, 0.36, 0.18]};
+offsets = [-0.19, 0.19];
 
-    colors  = {[0.18, 0.48, 0.72], [0.82, 0.36, 0.18]};
-    markers = {'o', 's'};
-    offsets = [-0.14, 0.14];
-
-    for mi = 1:(nM - 1)
-        xline(ax, mi + 0.5, ':', 'Color', [0.82, 0.82, 0.82], 'LineWidth', 1.0, 'HandleVisibility', 'off');
+ax = nexttile(tl, 1, [1, 3]);
+hold(ax, 'on');
+legendHandles = gobjects(1, nSc);
+for si = 1:nSc
+    scDef = cfgExp.scenarios.(scenarios{si});
+    x = (1:3) + offsets(si);
+    legendHandles(si) = bar(ax, x, means(:, si), 0.34, 'FaceColor', colors{si}, 'EdgeColor', 'none');
+    errorbar(ax, x, means(:, si), cis(:, si), 'k', 'LineStyle', 'none', 'LineWidth', 1.3, 'CapSize', 8);
+    for mi = 1:3
+        text(ax, x(mi), means(mi, si) + cis(mi, si) + 2, sprintf('%.1f%%', means(mi, si)), ...
+            'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
+            'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0]);
     end
+    legendHandles(si).DisplayName = scDef.label;
+end
+set(ax, 'XTick', 1:3, 'XTickLabel', labels, 'TickLabelInterpreter', 'none', 'FontSize', 10.5, 'FontWeight', 'bold');
+xlim(ax, [0.5, 3.5]); ylim(ax, [0, 110]); yticks(ax, 0:20:100);
+ylabel(ax, 'Share of tasks (%)', 'FontWeight', 'bold');
+title(ax, 'Task outcomes', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+grid(ax, 'on'); ax.Layer = 'top'; styleCleanAxes(ax);
 
-    legendHandles = gobjects(1, nSc);
-    for si = 1:nSc
-        scDef = cfgExp.scenarios.(scenarios{si});
-        xPos  = (1:nM) + offsets(si);
-        col   = colors{si};
-        for mi = 1:nM
-            mu = means(mi, si);
-            ci = cis(mi, si);
-            plot(ax, [xPos(mi), xPos(mi)], [mu - ci, mu + ci], '-', ...
-                'Color', col, 'LineWidth', 2.2, 'HandleVisibility', 'off');
-        end
-        legendHandles(si) = plot(ax, xPos, means(:, si), markers{si}, ...
-            'LineStyle', 'none', 'MarkerSize', 8.5, ...
-            'MarkerFaceColor', col, 'MarkerEdgeColor', [0 0 0], 'LineWidth', 0.8, ...
-            'DisplayName', scDef.label);
-    end
+ax2 = nexttile(tl, 4);
+hold(ax2, 'on');
+for si = 1:nSc
+    bar(ax2, si, criM(si), 0.6, 'FaceColor', colors{si}, 'EdgeColor', 'none');
+    errorbar(ax2, si, criM(si), criCI(si), 'k', 'LineStyle', 'none', 'LineWidth', 1.3, 'CapSize', 8);
+    text(ax2, si, criM(si) + criCI(si) + 0.02, sprintf('%.3f', criM(si)), ...
+        'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
+        'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0]);
+end
+scLabels = cellfun(@(s) cfgExp.scenarios.(s).label, scenarios, 'UniformOutput', false);
+set(ax2, 'XTick', 1:nSc, 'XTickLabel', scLabels, 'FontSize', 10.5, 'FontWeight', 'bold');
+xlim(ax2, [0.5, nSc + 0.5]); ylim(ax2, [0, 1.1]); yticks(ax2, 0:0.2:1);
+ylabel(ax2, 'CRI (higher is better)', 'FontWeight', 'bold');
+title(ax2, 'Secondary: CRI', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+grid(ax2, 'on'); ax2.Layer = 'top'; styleCleanAxes(ax2);
 
-    for mi = 1:nM
-        for si = 1:nSc
-            mu = means(mi, si);
-            xTxt = mi + offsets(si) + sign(offsets(si)) * 0.045;
-            if offsets(si) < 0
-                hAlign = 'right';
-            else
-                hAlign = 'left';
-            end
-            text(ax, xTxt, mu, sprintf('%.3f', mu), ...
-                'HorizontalAlignment', hAlign, 'VerticalAlignment', 'middle', ...
-                'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0], ...
-                'BackgroundColor', [1 1 1], 'Margin', 1.5);
-        end
-    end
+title(tl, sprintf('%s — Monte Carlo Completion and Deadline Misses', algoStr), ...
+    'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0], 'Interpreter', 'none');
+subtitle(tl, sprintf('Mean ± 95%% CI over %d runs per scenario (%s, strength %.2f); completion: higher is better', ...
+    nExpected, cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength), 'FontSize', 11, 'Interpreter', 'none');
+lg = legend(ax, legendHandles, 'Orientation', 'horizontal', 'FontSize', 10.5, 'Box', 'on');
+lg.Layout.Tile = 'south';
+lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.6 0.6 0.6];
 
-    set(ax, 'XTick', 1:nM, 'XTickLabel', metrics, 'TickLabelInterpreter', 'none', ...
-        'YTick', yBounds(1):0.05:yBounds(2), 'FontSize', 11, 'FontWeight', 'bold');
-    xlim(ax, [0.40, nM + 0.60]);
-    ylim(ax, yBounds);
-    ylabel(ax, 'Score (higher is better)', 'FontWeight', 'bold', 'Interpreter', 'none');
-    title(tl, sprintf('Monte Carlo summary: mean ± 95%% CI over %d runs (%s, strength %.2f)', ...
-        nExpected, cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength), ...
-        'FontSize', 13.5, 'FontWeight', 'bold', 'Color', [0 0 0], 'Interpreter', 'none');
-    xlabel(tl, 'R_time is affected by the queue-pruning artifact under realistic_local (see README); read it with care.', ...
-        'FontSize', 9, 'Color', [0.25 0.25 0.25], 'Interpreter', 'none');
-
-    lg = legend(ax, legendHandles, 'Location', 'northeast', 'Box', 'on', 'FontSize', 10);
-    lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.6 0.6 0.6];
-    grid(ax, 'on');
-    styleCleanAxes(ax);
-
-    files = saveFigurePng(hFig, outDir, 'fig3_mc_metrics', cfgExp.plotting.dpi);
+files = saveFigurePng(hFig, outDir, 'fig3_mc_metrics', cfgExp.plotting.dpi);
 end
 
 %% ======================= FIGURE 4: CRI VS ATTACK =======================

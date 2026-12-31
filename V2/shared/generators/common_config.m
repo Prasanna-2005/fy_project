@@ -27,6 +27,8 @@ cfg.strategies = {strategy};
 savedRng = rng();
 rng(taskSeed, 'twister');
 
+dlDist = []; dlSlot = []; dlJit = [];
+
 switch cfg.scenario
     case 'small'
         % ==============================================================
@@ -66,7 +68,7 @@ switch cfg.scenario
             % Deadlines staggered up to 420s
             distFromBase = norm([x, y, z] - [15, 15, 10]);
             qSlotEst = ceil(j / 5); % 1..16 estimated queue depth
-            cfg.task(j).deadline = round(max(80, (distFromBase / 5) + (qSlotEst * 22) + 60 + 20 * rand()));
+            dlDist(j) = distFromBase; dlSlot(j) = qSlotEst; dlJit(j) = 20 * rand(); %#ok<SAGROW>
             cfg.task(j).releaseTime = 0;
         end
 
@@ -75,7 +77,7 @@ switch cfg.scenario
         cfg.capabilityChanges(2) = struct('uavIndex', 4, 'capability', 'Camera',  'changeTime', 80);
 
         worldDiag = 100 * sqrt(3);
-        cfg.sim.tEnd = 450; % Horizon sufficient for 80 tasks across 5 UAVs
+        cfg.sim.tEnd = 680; % Horizon (single source of truth: experiment_config.m overrides below)
 
     case 'large'
         % ==============================================================
@@ -116,7 +118,7 @@ switch cfg.scenario
 
             distFromBase = norm([x, y, z] - [15, 15, 10]);
             qSlotEst = ceil(j / 10); % 1..12 estimated queue depth
-            cfg.task(j).deadline = round(max(80, (distFromBase / 5) + (qSlotEst * 22) + 60 + 20 * rand()));
+            dlDist(j) = distFromBase; dlSlot(j) = qSlotEst; dlJit(j) = 20 * rand(); %#ok<SAGROW>
             cfg.task(j).releaseTime = 0;
         end
 
@@ -125,11 +127,67 @@ switch cfg.scenario
         cfg.capabilityChanges(3) = struct('uavIndex', 4, 'capability', 'Camera',  'changeTime', 100);
 
         worldDiag = 150 * sqrt(3);
-        cfg.sim.tEnd = 450;
+        cfg.sim.tEnd = 680; % Horizon (single source of truth: experiment_config.m overrides below)
 
     otherwise
         error('common_config:unknownScenario', 'Unknown scenario "%s". Use "small" or "large".', scenario);
 end
+
+
+% ----------------------------------------------------------------------
+% FIX 1 (deadline/index bias) + FIX 2 (staggered releases)
+% ----------------------------------------------------------------------
+% The original deadline formula is kept exactly:
+%   deadline = round(max(80, dist/5 + qSlotEst*22 + 60 + 20*rand()))
+% but the estimated queue slot qSlotEst (originally ceil(j/N), tied to the
+% task index j) is randomly permuted across tasks, so the multiset of queue
+% slots is unchanged while it no longer depends on the index.
+% Release schedule (parameters in experiment_config.m, cfg.release):
+%   - releaseFracAtZero of tasks (chosen at random) are released at t = 0
+%   - the rest are released uniformly in [0, releaseWindowSec] (absolute seconds),
+%     (continuous; the sim releases a task on the first tick t >= releaseTime)
+%   - deadline := releaseTime + original relative deadline (cap disabled; horizon 680 s)
+rel = struct('releaseFracAtZero', 0.40, 'releaseWindowSec', 225, 'capDeadlineAtHorizon', false);
+try
+    cfgExpRel = experiment_config();
+    if isfield(cfgExpRel, 'release')
+        rel = cfgExpRel.release;
+    end
+catch
+    % experiment_config not on path: fall back to the defaults above
+    cfgExpRel = struct();
+end
+if isfield(cfgExpRel, 'scenarios') && isfield(cfgExpRel.scenarios, cfg.scenario)
+    cfg.sim.tEnd = cfgExpRel.scenarios.(cfg.scenario).tEnd;  % horizon from experiment_config.m
+end
+
+nT = numel(cfg.task);
+slotPerm = dlSlot(randperm(nT));
+relDeadline = zeros(1, nT);
+for j = 1:nT
+    relDeadline(j) = round(max(80, (dlDist(j) / 5) + (slotPerm(j) * 22) + 60 + dlJit(j)));
+end
+
+nAtZero = round(rel.releaseFracAtZero * nT);
+relOrder = randperm(nT);
+releaseTimes = zeros(1, nT);
+lateTasks = relOrder(nAtZero + 1:end);
+releaseTimes(lateTasks) = rel.releaseWindowSec * rand(1, numel(lateTasks));
+
+nCapped = 0;
+for j = 1:nT
+    cfg.task(j).releaseTime = releaseTimes(j);
+    dl = releaseTimes(j) + relDeadline(j);
+    if rel.capDeadlineAtHorizon && dl > cfg.sim.tEnd
+        dl = cfg.sim.tEnd;
+        nCapped = nCapped + 1;
+    end
+    cfg.task(j).deadline = dl;
+    cfg.task(j).relativeDeadline = relDeadline(j);
+end
+cfg.release = rel;
+cfg.release.nReleasedAtZero = sum(releaseTimes == 0);
+cfg.release.nDeadlinesCapped = nCapped;
 
 rng(savedRng);
 

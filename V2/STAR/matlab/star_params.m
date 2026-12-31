@@ -8,9 +8,6 @@ sp = struct();
 
 % ---- Hyperparameters (fixed across all seeds) ----
 sp.mu       = 1.0;    % slack urgency multiplier
-sp.nu       = 50.0;   % deadline-margin urgency weight in Phase A
-sp.kappa_s  = 0.25;   % payload scarcity weight
-sp.theta_max = 5.0;   % scarcity cap
 sp.lambda_m = 2.0;    % migration penalty
 sp.tau_bar  = 20.0;   % nominal mean execution time (seconds)
 sp.eps_tol  = 1e-6;   % lexicographic improvement tolerance
@@ -20,19 +17,21 @@ sp.W        = 4;      % intra-queue resequencing half-window in Phase C
 sp.m_max    = 3;      % max refinement moves per task; loop cap = m_max * N_K
 
 % ---- Mode & Ablation Flags ----
-sp.initMode       = 'star';    % 'star' (STAR-Full) or 'bdtr' (STAR-Realloc)
+sp.initMode       = 'bdtr';    % fixed: initial allocation is always BDTR's greedy rule
 sp.reallocMode    = 'star';    % 'star' or 'bdtr'
 sp.screenScope    = 'all';     % 'all' or 'affected'
 sp.allowDisplace  = true;      % Phase B Pass 2
 sp.enableRefine   = true;      % Phase C
-sp.thresholdBlind = false;     % Ablation A1: s_k=1, delta_c=0
-sp.useOppCost     = true;      % Ablation A2: false => cheapest-cost ordering
 sp.traceRefine    = false;     % Optional: record Lambda trace in Phase C
 
 % ---- Override merging ----
 if nargin >= 1 && isstruct(overrides)
     fns = fieldnames(overrides);
+    removed = {'nu', 'kappa_s', 'theta_max', 'thresholdBlind', 'useOppCost'};
     for f = 1:numel(fns)
+        if ismember(fns{f}, removed)
+            error('star_params:removedOption', 'STAR option "%s" was removed.', fns{f});
+        end
         sp.(fns{f}) = overrides.(fns{f});
     end
 end

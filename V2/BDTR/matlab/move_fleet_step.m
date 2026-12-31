@@ -41,6 +41,7 @@ for i = 1:numel(uavs)
             tasks(j).arrivalTime = t;
         end
         effectiveExecTime = stretched_exec(tasks(j).execTime, numel(uavs(i).queue), delta, nomCap);
+        overload_counter('step', i, numel(uavs(i).queue) > nomCap); % v2-fixes: logging only
         if (t - tasks(j).arrivalTime) >= effectiveExecTime
             tasks(j).status = 'complete';
             tasks(j).completeTime = t;
@@ -59,3 +60,4 @@ end
 function ok = isFeasible(requiredCap, uavCapabilities)
 ok = all(ismember(requiredCap, uavCapabilities));
 end
+

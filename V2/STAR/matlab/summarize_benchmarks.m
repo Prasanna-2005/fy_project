@@ -11,8 +11,8 @@ bdtrAtkPath   = fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs
 bdtrMcPath    = fullfile(rootDir, 'BDTR', 'results', 'montecarlo', 'bdtr_mc_runs.csv');
 realAtkPath   = fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv');
 realMcPath    = fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_realloc_mc_runs.csv');
-fullAtkPath   = fullfile(rootDir, 'STAR', 'results', 'attack', 'star_full_attack_runs.csv');
-fullMcPath    = fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_full_mc_runs.csv');
+fullAtkPath   = fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv');
+fullMcPath    = fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_realloc_mc_runs.csv');
 
 paths = {bdtrAtkPath, bdtrMcPath, realAtkPath, realMcPath, fullAtkPath, fullMcPath};
 for i = 1:numel(paths)

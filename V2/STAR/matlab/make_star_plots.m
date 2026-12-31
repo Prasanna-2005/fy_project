@@ -2,7 +2,7 @@ function make_star_plots(mode)
 % MAKE_STAR_PLOTS  Generate STAR's own individual experiment plots in V2/STAR/plots/.
 %   Mirrors V2/BDTR/plots/ (fig1..fig4) plus fig_star_ablations.png.
 %   Uses only the label "STAR" everywhere (no BDTR comparisons inside V2/STAR/plots/).
-%   Optional mode: 'all' (default) or 'heatmaps' (regenerates mean-only fig1_attack_heatmap.png
+%   Optional mode: 'all' (default), 'ablations' (only fig_star_ablations), or 'heatmaps' (regenerates mean-only fig1_attack_heatmap.png
 %   for both STAR and BDTR without altering V2/shared/ or other existing plots).
 
 if nargin < 1 || isempty(mode)
@@ -19,7 +19,7 @@ if ~exist(outPlotDir, 'dir')
     mkdir(outPlotDir);
 end
 
-atkTable = readtable(fullfile(rootDir, 'STAR', 'results', 'attack', 'star_full_attack_runs.csv'), 'TextType', 'string');
+atkTable = readtable(fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv'), 'TextType', 'string');
 
 if strcmpi(mode, 'heatmaps')
     bdtrAtk = readtable(fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs.csv'), 'TextType', 'string');
@@ -31,14 +31,21 @@ if strcmpi(mode, 'heatmaps')
     return;
 end
 
-mcTable  = readtable(fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_full_mc_runs.csv'), 'TextType', 'string');
+if strcmpi(mode, 'ablations')
+    ablTable = readtable(fullfile(rootDir, 'STAR', 'results', 'ablations', 'star_ablation_runs.csv'), 'TextType', 'string');
+    f = plotFigStarAblations(atkTable, atkTable, ablTable, outPlotDir);
+    fprintf('  Updated ablation plot: %s\n', f{1});
+    return;
+end
+
+mcTable  = readtable(fullfile(rootDir, 'STAR', 'results', 'montecarlo', 'star_realloc_mc_runs.csv'), 'TextType', 'string');
 realAtk  = readtable(fullfile(rootDir, 'STAR', 'results', 'attack', 'star_realloc_attack_runs.csv'), 'TextType', 'string');
 ablTable = readtable(fullfile(rootDir, 'STAR', 'results', 'ablations', 'star_ablation_runs.csv'), 'TextType', 'string');
 
 writtenFiles = {};
 writtenFiles = [writtenFiles, plotFig1AttackHeatmap(atkTable, cfgExp, 'STAR', outPlotDir)];
 writtenFiles = [writtenFiles, plotFig2MCDistributions(mcTable, cfgExp, outPlotDir)];
-writtenFiles = [writtenFiles, plotFig3MCMetrics(mcTable, cfgExp, outPlotDir)];
+writtenFiles = [writtenFiles, plotFig3MCMetrics(mcTable, cfgExp, outPlotDir, 'STAR')];
 writtenFiles = [writtenFiles, plotFig4CriVsAttack(atkTable, cfgExp, outPlotDir)];
 writtenFiles = [writtenFiles, plotFigStarAblations(atkTable, realAtk, ablTable, outPlotDir)];
 
@@ -222,83 +229,87 @@ files = saveFigurePng(hFig, outDir, 'fig2_mc_distributions', cfgExp.plotting.dpi
 end
 
 %% ======================= FIG 3: MC METRICS SUMMARY =======================
-function files = plotFig3MCMetrics(T, cfgExp, outDir)
-ms        = cfgExp.plotting.mcSummary;
-metrics   = ms.metrics;
-zVal      = ms.zValue;
-yBounds   = [0.4, 0.9];  % Extended upper bound to fit STAR R_task (~0.85) without clipping
+function files = plotFig3MCMetrics(T, cfgExp, outDir, algoStr)
+% Monte Carlo means +/- 95% CI: completion, completion over feasible tasks,
+% deadline-miss rate, and (secondary) CRI.
+zVal      = cfgExp.plotting.mcSummary.zValue;
 scenarios = cfgExp.scenarios.names;
-nM        = numel(metrics);
 nSc       = numel(scenarios);
 nExpected = cfgExp.montecarlo.nRuns;
 
-means = zeros(nM, nSc); cis = zeros(nM, nSc);
-for mi = 1:nM
-    mName = metrics{mi};
-    for si = 1:nSc
-        sc = scenarios{si};
-        mask = strcmpi(T.scenario, sc) & strcmpi(T.strategy_code, cfgExp.montecarlo.strategyCode) & ...
-               abs(T.strength - cfgExp.montecarlo.strength) < 1e-9;
-        vals = T.(mName)(mask);
-        means(mi, si) = mean(vals);
-        cis(mi, si)   = zVal * std(vals) / sqrt(nExpected);
+total = T.nCompleted + T.nImpossible + T.nDeadlineMiss + T.nUnfinished;
+data  = [T.completionRate, T.completionRateFeasible, T.nDeadlineMiss ./ total];
+labels = {'Completion rate', 'Completion over feasible tasks', 'Deadline-miss rate (lower is better)'};
+
+means = zeros(3, nSc); cis = zeros(3, nSc);
+criM = zeros(1, nSc); criCI = zeros(1, nSc);
+for si = 1:nSc
+    sc = scenarios{si};
+    mask = strcmpi(T.scenario, sc) & strcmpi(T.strategy_code, cfgExp.montecarlo.strategyCode) & ...
+           abs(T.strength - cfgExp.montecarlo.strength) < 1e-9;
+    assert(sum(mask) == nExpected, 'Expected %d MC rows for %s, found %d.', nExpected, sc, sum(mask));
+    for mi = 1:3
+        v = 100 * data(mask, mi);
+        means(mi, si) = mean(v);
+        cis(mi, si) = zVal * std(v) / sqrt(numel(v));
+        fprintf('  %s fig3 %-6s metric %d: %.2f +/- %.2f\n', algoStr, sc, mi, means(mi, si), cis(mi, si));
     end
+    v = T.CRI(mask);
+    criM(si) = mean(v);
+    criCI(si) = zVal * std(v) / sqrt(numel(v));
 end
 
-hFig = figure('Name', 'STAR Figure 3: Monte Carlo Summary Metrics', 'Color', 'w', ...
-    'Visible', 'off', 'Position', [100, 100, 900, 560]);
+hFig = figure('Name', [algoStr ' Figure 3: Monte Carlo Completion and Deadline Misses'], 'Color', 'w', ...
+    'Visible', 'off', 'Position', [100, 100, 1200, 540]);
 try hFig.Theme = 'light'; catch, end
-tl = tiledlayout(hFig, 1, 1, 'Padding', 'compact');
-ax = nexttile(tl);
+tl = tiledlayout(hFig, 1, 4, 'Padding', 'compact', 'TileSpacing', 'compact');
+colors = {[0.18, 0.48, 0.72], [0.82, 0.36, 0.18]};
+offsets = [-0.19, 0.19];
+
+ax = nexttile(tl, 1, [1, 3]);
 hold(ax, 'on');
-
-colors  = {[0.18, 0.48, 0.72], [0.82, 0.36, 0.18]};
-markers = {'o', 's'};
-offsets = [-0.14, 0.14];
-
-for mi = 1:(nM - 1)
-    xline(ax, mi + 0.5, ':', 'Color', [0.82, 0.82, 0.82], 'LineWidth', 1.0, 'HandleVisibility', 'off');
-end
-
 legendHandles = gobjects(1, nSc);
 for si = 1:nSc
     scDef = cfgExp.scenarios.(scenarios{si});
-    xPos  = (1:nM) + offsets(si);
-    col   = colors{si};
-    for mi = 1:nM
-        mu = means(mi, si); ci = cis(mi, si);
-        plot(ax, [xPos(mi), xPos(mi)], [mu - ci, mu + ci], '-', 'Color', col, 'LineWidth', 2.2, 'HandleVisibility', 'off');
+    x = (1:3) + offsets(si);
+    legendHandles(si) = bar(ax, x, means(:, si), 0.34, 'FaceColor', colors{si}, 'EdgeColor', 'none');
+    errorbar(ax, x, means(:, si), cis(:, si), 'k', 'LineStyle', 'none', 'LineWidth', 1.3, 'CapSize', 8);
+    for mi = 1:3
+        text(ax, x(mi), means(mi, si) + cis(mi, si) + 2, sprintf('%.1f%%', means(mi, si)), ...
+            'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
+            'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0]);
     end
-    legendHandles(si) = plot(ax, xPos, means(:, si), markers{si}, ...
-        'LineStyle', 'none', 'MarkerSize', 8.5, ...
-        'MarkerFaceColor', col, 'MarkerEdgeColor', [0 0 0], 'LineWidth', 0.8, ...
-        'DisplayName', scDef.label);
+    legendHandles(si).DisplayName = scDef.label;
 end
+set(ax, 'XTick', 1:3, 'XTickLabel', labels, 'TickLabelInterpreter', 'none', 'FontSize', 10.5, 'FontWeight', 'bold');
+xlim(ax, [0.5, 3.5]); ylim(ax, [0, 110]); yticks(ax, 0:20:100);
+ylabel(ax, 'Share of tasks (%)', 'FontWeight', 'bold');
+title(ax, 'Task outcomes', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+grid(ax, 'on'); ax.Layer = 'top'; styleCleanAxes(ax);
 
-for mi = 1:nM
-    for si = 1:nSc
-        mu = means(mi, si);
-        xTxt = mi + offsets(si) + sign(offsets(si)) * 0.045;
-        if offsets(si) < 0; hAlign = 'right'; else; hAlign = 'left'; end
-        text(ax, xTxt, mu, sprintf('%.3f', mu), ...
-            'HorizontalAlignment', hAlign, 'VerticalAlignment', 'middle', ...
-            'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0], ...
-            'BackgroundColor', [1 1 1], 'Margin', 1.5);
-    end
+ax2 = nexttile(tl, 4);
+hold(ax2, 'on');
+for si = 1:nSc
+    bar(ax2, si, criM(si), 0.6, 'FaceColor', colors{si}, 'EdgeColor', 'none');
+    errorbar(ax2, si, criM(si), criCI(si), 'k', 'LineStyle', 'none', 'LineWidth', 1.3, 'CapSize', 8);
+    text(ax2, si, criM(si) + criCI(si) + 0.02, sprintf('%.3f', criM(si)), ...
+        'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
+        'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0]);
 end
+scLabels = cellfun(@(s) cfgExp.scenarios.(s).label, scenarios, 'UniformOutput', false);
+set(ax2, 'XTick', 1:nSc, 'XTickLabel', scLabels, 'FontSize', 10.5, 'FontWeight', 'bold');
+xlim(ax2, [0.5, nSc + 0.5]); ylim(ax2, [0, 1.1]); yticks(ax2, 0:0.2:1);
+ylabel(ax2, 'CRI (higher is better)', 'FontWeight', 'bold');
+title(ax2, 'Secondary: CRI', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+grid(ax2, 'on'); ax2.Layer = 'top'; styleCleanAxes(ax2);
 
-set(ax, 'XTick', 1:nM, 'XTickLabel', metrics, 'TickLabelInterpreter', 'none', ...
-    'YTick', yBounds(1):0.05:yBounds(2), 'FontSize', 11, 'FontWeight', 'bold');
-xlim(ax, [0.40, nM + 0.60]);
-ylim(ax, yBounds);
-ylabel(ax, 'Score (higher is better)', 'FontWeight', 'bold', 'Interpreter', 'none');
-title(tl, sprintf('STAR — Monte Carlo summary: mean ± 95%% CI over %d runs (%s, strength %.2f)', ...
-    nExpected, cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength), ...
-    'FontSize', 13.5, 'FontWeight', 'bold', 'Color', [0 0 0], 'Interpreter', 'none');
-lg = legend(ax, legendHandles, 'Location', 'southeast', 'Box', 'on', 'FontSize', 10);
+title(tl, sprintf('%s — Monte Carlo Completion and Deadline Misses', algoStr), ...
+    'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0], 'Interpreter', 'none');
+subtitle(tl, sprintf('Mean ± 95%% CI over %d runs per scenario (%s, strength %.2f); completion: higher is better', ...
+    nExpected, cfgExp.montecarlo.strategyLabel, cfgExp.montecarlo.strength), 'FontSize', 11, 'Interpreter', 'none');
+lg = legend(ax, legendHandles, 'Orientation', 'horizontal', 'FontSize', 10.5, 'Box', 'on');
+lg.Layout.Tile = 'south';
 lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.6 0.6 0.6];
-grid(ax, 'on');
-styleCleanAxes(ax);
 
 files = saveFigurePng(hFig, outDir, 'fig3_mc_metrics', cfgExp.plotting.dpi);
 end
@@ -376,18 +387,16 @@ subMaskR = abs(TrA.strength - 0.55) < 1e-9 | abs(TrA.strength - 0.70) < 1e-9;
 TfSub = TfA(subMaskF, :);
 TrSub = TrA(subMaskR, :);
 
-varKeys = {'A4_no_displace', 'A3_no_chains', 'A2_no_opp_cost', ...
-           'A5_no_refine', 'A6_no_scarcity', 'A1_threshold_blind', 'A7_affected_only_screen'};
-varLbls = {'A4: No Priority Displace', 'A3: No Reloc Chains', 'A2: No Opp-Cost Order', ...
-           'A5: No Phase-C Refine', 'A6: No Scarcity Pricing', 'A1: Threshold-Blind', ...
-           'A7: Local-Only Screen (vs Realloc)'};
+varKeys = {'A4_no_displace', 'A3_no_chains', 'A5_no_refine', 'A7_affected_only_screen'};
+varLbls = {'A4: No Priority Displace', 'A3: No Reloc Chains', 'A5: No Phase-C Refine', ...
+           'A7: Local-Only Screen'};
 nV = numel(varKeys);
 
 hFig = figure('Name', 'STAR Component Ablations', 'Color', 'w', ...
     'Visible', 'off', 'Position', [60, 60, 1280, 740]);
 try hFig.Theme = 'light'; catch, end
 tl = tiledlayout(hFig, 2, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
-title(tl, 'STAR — Component Ablation Impact on CRI (\Delta CRI with 95% Bootstrap CI, Strengths \{0.55, 0.70\})', ...
+title(tl, 'STAR — Component Ablation Impact on Completion Rate (\Delta completion in pp with 95% Bootstrap CI, Strengths \{0.55, 0.70\})', ...
     'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0]);
 
 scenarios = {'small', 'large'};
@@ -420,11 +429,20 @@ for rIdx = 1:2
                 mRef = strcmpi(TrefBase.scenario, sc) & strcmpi(TrefBase.strategy_code, stratFilt);
                 mV   = strcmpi(Tab.variant, vn) & strcmpi(Tab.scenario, sc) & strcmpi(Tab.strategy_code, stratFilt);
             end
-            d = Tab.CRI(mV) - TrefBase.CRI(mRef);
+            pairKeys = {'strategy_code', 'strength', 'seed'};
+            Tv = sortrows(Tab(mV, :), pairKeys);
+            Tr = sortrows(TrefBase(mRef, :), pairKeys);
+            assert(height(Tv) == height(Tr) && isequal(Tv.seed, Tr.seed) && ...
+                isequal(string(Tv.strategy_code), string(Tr.strategy_code)) && ...
+                isequal(Tv.strength, Tr.strength), 'Ablation pairing mismatch for %s/%s.', vn, sc);
+            d = 100 * (Tv.completionRate - Tr.completionRate);
             means(vi) = mean(d);
             [lo, hi] = bootCI(d, 2000);
             ciLo(vi) = lo; ciHi(vi) = hi;
         end
+        limLo = min([-1, ciLo]); limHi = max([1, ciHi]);
+        pad = 0.16 * (limHi - limLo);
+        lims = [limLo - pad, limHi + pad];
 
         for vi = 1:nV
             yPos = nV - vi + 1;
@@ -440,22 +458,22 @@ for rIdx = 1:2
             plot(ax, [ciLo(vi), ciLo(vi)], [yPos-0.15, yPos+0.15], '-', 'Color', [0 0 0], 'LineWidth', 1.3);
             plot(ax, [ciHi(vi), ciHi(vi)], [yPos-0.15, yPos+0.15], '-', 'Color', [0 0 0], 'LineWidth', 1.3);
             if means(vi) <= 0
-                txtX = ciLo(vi) - 0.0012; hAl = 'right';
+                txtX = ciLo(vi) - 0.012 * (lims(2) - lims(1)); hAl = 'right';
             else
-                txtX = ciHi(vi) + 0.0012; hAl = 'left';
+                txtX = ciHi(vi) + 0.012 * (lims(2) - lims(1)); hAl = 'left';
             end
-            text(ax, txtX, yPos, sprintf('%+.4f', means(vi)), ...
+            text(ax, txtX, yPos, sprintf('%+.2f', means(vi)), ...
                 'HorizontalAlignment', hAl, 'VerticalAlignment', 'middle', ...
                 'FontSize', 8.5, 'FontWeight', 'bold', 'Color', [0 0 0]);
         end
 
         set(ax, 'YTick', 1:nV, 'YTickLabel', fliplr(varLbls), 'FontSize', 9.5, 'FontWeight', 'bold');
-        xlim(ax, [-0.045, 0.019]);
+        xlim(ax, lims);
         ylim(ax, [0.3, nV + 0.7]);
         if si == 2; set(ax, 'YTickLabel', {}); end
         title(ax, sprintf('%s — %s', upper(sc), subTitle), 'FontSize', 11.5, 'FontWeight', 'bold', 'Color', [0 0 0]);
         if rIdx == 2
-            xlabel(ax, '\Delta CRI relative to intact STAR baseline (negative = component essential)', 'FontWeight', 'bold');
+            xlabel(ax, '\Delta completion rate vs STAR (pp; negative = component helps)', 'FontWeight', 'bold');
         end
         grid(ax, 'on');
         styleCleanAxes(ax);

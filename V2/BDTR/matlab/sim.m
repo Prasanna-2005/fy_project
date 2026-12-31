@@ -18,6 +18,7 @@ uavs  = makeFleet(cfg);
 tasks = makeTaskSet(cfg);
 
 events = struct('time', {}, 'taskIdx', {}, 'oldUAV', {}, 'newUAV', {}, 'trigger', {}, 'reason', {});
+overload_counter('reset'); % v2-fixes: logging only
 
 % ---- Initial allocation at t=0: BDTR Phase 1 min-load assignment for tasks released at t=0 ----
 initTasks = find([tasks.releaseTime] <= 0);
@@ -34,11 +35,18 @@ end
 for t = 0:cfg.sim.dt:cfg.sim.tEnd
 
     % ---- Dynamic Midway Task Release ----
-    for j = 1:numel(tasks)
-        if strcmp(tasks(j).status, 'pending') && t >= tasks(j).releaseTime
+    % v2-fixes: all tasks released on this tick are assigned together with
+    % BDTR's initial-allocation rule (highest priority first, index tie-break,
+    % capable UAV with the shortest queue). Same rule in BDTR and STAR.
+    releasedNow = find(strcmp({tasks.status}, 'pending') & [tasks.releaseTime] <= t);
+    if ~isempty(releasedNow)
+        relPri = [tasks(releasedNow).priority];
+        [~, relOrd] = sortrows([-relPri(:), releasedNow(:)]);
+        releasedNow = releasedNow(relOrd);
+    end
+    for j = releasedNow
             [uavs, tasks, evRel] = bdtrAssignSingleTask(uavs, tasks, j, t);
             events = [events, evRel]; %#ok<AGROW>
-        end
     end
 
     [uavs, justChanged, degradedUAVs, degradedCaps] = fireCapabilityChanges(uavs, cfg, t);
@@ -59,6 +67,7 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
         if ~strcmp(tasks(j).status, 'complete') && ~strcmp(tasks(j).status, 'failed') && ~strcmp(tasks(j).status, 'pending')
             if t >= tasks(j).deadline
                 tasks(j).status = 'failed';
+                tasks(j).failTime = t; % v2-fixes: for failure-cause classification
                 i = tasks(j).assignedUAV;
                 if i > 0 && i <= numel(uavs)
                     uavs(i).queue = uavs(i).queue(uavs(i).queue ~= j);
@@ -300,7 +309,7 @@ n = numel(cfg.task);
 tasks = repmat(struct('name','', 'location',[0 0 0], 'requiredCap',{{}}, ...
     'execTime',0, 'priority',1, 'deadline',Inf, 'assignedUAV',0, ...
     'status','unassigned', 'atriskReason','', ...
-    'completeTime',NaN, 'arrivalTime',NaN, 'releaseTime',0), 1, n);
+    'completeTime',NaN, 'arrivalTime',NaN, 'releaseTime',0, 'failTime',NaN), 1, n);
 for j = 1:n
     tasks(j).name        = cfg.task(j).name;
     tasks(j).location    = cfg.task(j).location;
@@ -396,4 +405,18 @@ metrics.throughputRecovery = pm.throughputRecovery;
 metrics.meanPostCompTime = pm.meanPostCompTime;
 metrics.R_time_legacy    = pm.R_time_legacy;
 metrics.CRI_legacy       = pm.CRI_legacy;
+
+% v2-fixes: overload logging
+oc = overload_counter('get');
+metrics.overloadExecSteps   = oc(1);
+metrics.overloadUavSteps    = oc(2);
+metrics.overloadActivations = oc(3);
+
+% v2-fixes: failure-cause split
+fc = classify_failures(tasks, cfg);
+metrics.nCompleted             = fc.nCompleted;
+metrics.nImpossible            = fc.nImpossible;
+metrics.nDeadlineMiss          = fc.nDeadlineMiss;
+metrics.nUnfinished            = fc.nUnfinished;
+metrics.completionRateFeasible = fc.completionRateFeasible;
 end

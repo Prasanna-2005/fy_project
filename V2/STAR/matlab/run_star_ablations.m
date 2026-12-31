@@ -1,10 +1,12 @@
-function run_star_ablations()
-% RUN_STAR_ABLATIONS  Execute the 7 STAR component ablations (A1-A7).
+function run_star_ablations(variantIdx, outSuffix)
+%   run_star_ablations(k, suffix): run only variant k and write star_ablation_runs<suffix>.csv
+%   (used to run variants in parallel matlab -batch processes).
+% RUN_STAR_ABLATIONS  Execute the 4 STAR component ablations (A3, A4, A5, A7).
 %
 %   Paired Attack dataset across 3 strategies (Random, Balanced, Direct)
 %   at strengths {0.55, 0.70} for Small and Large:
 %     30 seeds x 3 strategies x 2 strengths x 2 scenarios = 360 runs/variant
-%     7 variants x 360 = 2,520 total runs
+%     4 variants x 360 = 1,440 total runs
 %
 %   Writes V2/STAR/results/ablations/star_ablation_runs.csv.
 
@@ -24,14 +26,11 @@ if ~exist(outDir, 'dir')
     mkdir(outDir);
 end
 
-% Define the 7 ablation variants
+% Define the 4 ablation variants (indices 1-4: A3, A4, A5, A7)
 variants = { ...
-    struct('name', 'A1_threshold_blind',      'mode', 'star-full',    'opts', struct('thresholdBlind', true)), ...
-    struct('name', 'A2_no_opp_cost',          'mode', 'star-full',    'opts', struct('useOppCost', false)), ...
-    struct('name', 'A3_no_chains',            'mode', 'star-full',    'opts', struct('D_max', 0)), ...
-    struct('name', 'A4_no_displace',          'mode', 'star-full',    'opts', struct('allowDisplace', false)), ...
-    struct('name', 'A5_no_refine',            'mode', 'star-full',    'opts', struct('enableRefine', false)), ...
-    struct('name', 'A6_no_scarcity',          'mode', 'star-full',    'opts', struct('kappa_s', 0)), ...
+    struct('name', 'A3_no_chains',            'mode', 'star-realloc',    'opts', struct('D_max', 0)), ...
+    struct('name', 'A4_no_displace',          'mode', 'star-realloc',    'opts', struct('allowDisplace', false)), ...
+    struct('name', 'A5_no_refine',            'mode', 'star-realloc',    'opts', struct('enableRefine', false)), ...
     struct('name', 'A7_affected_only_screen', 'mode', 'star-realloc', 'opts', struct('screenScope', 'affected')) ...
 };
 
@@ -49,8 +48,15 @@ for kIdx = 1:nStr
 end
 assert(numel(kIndices) == 2, 'Expected 2 matching target strengths {0.55, 0.70}.');
 
+if nargin >= 1 && ~isempty(variantIdx)
+    variants = variants(variantIdx);
+end
+if nargin < 2 || isempty(outSuffix)
+    outSuffix = '';
+end
+
 runsPerVar = nSc * nStrat * numel(kIndices) * nReps;  % 360
-totalRuns  = numel(variants) * runsPerVar;            % 2,520
+totalRuns  = numel(variants) * runsPerVar;            % 1,440
 
 % Preload datasets once
 datasets = cell(1, nSc);
@@ -62,7 +68,7 @@ for scIdx = 1:nSc
     datasets{scIdx} = loaded.runs;
 end
 
-nCols  = 33;  % 32 standard STAR columns + 'variant'
+nCols  = 38;  % 32 standard STAR columns + 'variant'
 rows   = cell(totalRuns, nCols);
 rowIdx = 0;
 
@@ -108,6 +114,7 @@ for vIdx = 1:numel(variants)
                         m.reallocationCount, m.preemptionCount, m.meanCompletionTime, ...
                         m.R_task, m.R_time, m.CRI, m.throughputRecovery, ...
                         m.meanPostCompTime, m.R_time_legacy, m.CRI_legacy, ...
+                        m.nCompleted, m.nImpossible, m.nDeadlineMiss, m.nUnfinished, m.completionRateFeasible, ...
                         m.solver_ms_median, m.solver_ms_p95, ...
                         m.screened_count, m.displaced_count, string(vDef.mode), string(vDef.name) ...
                     };
@@ -126,11 +133,12 @@ varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_c
     'reallocationCount', 'preemptionCount', 'meanCompletionTime', ...
     'R_task', 'R_time', 'CRI', 'throughputRecovery', ...
     'meanPostCompTime', 'R_time_legacy', 'CRI_legacy', ...
+    'nCompleted', 'nImpossible', 'nDeadlineMiss', 'nUnfinished', 'completionRateFeasible', ...
     'solver_ms_median', 'solver_ms_p95', ...
     'screened_count', 'displaced_count', 'mode', 'variant'};
 
 resultsTable = cell2table(rows, 'VariableNames', varNames);
-csvPath = fullfile(outDir, 'star_ablation_runs.csv');
+csvPath = fullfile(outDir, ['star_ablation_runs', outSuffix, '.csv']);
 writetable(resultsTable, csvPath);
 fprintf('Saved %d rows to %s\n\n', height(resultsTable), csvPath);
 end
