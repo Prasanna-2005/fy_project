@@ -81,32 +81,59 @@ export function splitReallocCounts(run: RunLog, t: number) {
   return { reassignments, midMission, recoveryAssign, unassigned };
 }
 
+function releasedOpenCounts(run: RunLog, t: number) {
+  const frame = frameAt(run, t);
+  let open = 0;
+  let unassigned = 0;
+  for (let j = 0; j < frame.ts.length; j += 1) {
+    const st = frame.ts[j];
+    const vis = frame.tv[j];
+    if (st === "complete" || vis === "done") continue;
+    if (st === "failed" || vis === "missed" || vis === "impossible") continue;
+    // Not released yet: neither open nor unassigned.
+    if (st === "pending") continue;
+    open += 1;
+    if (st === "unassigned" || !(frame.tu[j] > 0)) unassigned += 1;
+  }
+  return { open, unassigned };
+}
+
 export function liveCounts(run: RunLog, t: number, finished: boolean): LiveCounts {
   const split = splitReallocCounts(run, finished ? Number.POSITIVE_INFINITY : t);
+  const current = releasedOpenCounts(run, finished ? Number.POSITIVE_INFINITY : t);
   if (finished) {
     return {
       completed: run.metrics.nCompleted ?? 0,
       missed: run.metrics.nDeadlineMiss ?? 0,
       impossible: run.metrics.nImpossible ?? 0,
       unfinished: run.metrics.nUnfinished ?? 0,
-      ...split,
+      reassignments: split.reassignments,
+      midMission: split.midMission,
+      recoveryAssign: split.recoveryAssign,
+      unassigned: current.unassigned,
     };
   }
   const frame = frameAt(run, t);
   let completed = 0;
   let missed = 0;
   let impossible = 0;
-  let unfinished = 0;
-  const nT = frame.ts.length;
-  for (let j = 0; j < nT; j += 1) {
+  for (let j = 0; j < frame.ts.length; j += 1) {
     const st = frame.ts[j];
     const vis = frame.tv[j];
     if (st === "complete") completed += 1;
     else if (st === "failed" && vis === "missed") missed += 1;
     else if (vis === "impossible") impossible += 1;
-    else unfinished += 1;
   }
-  return { completed, missed, impossible, unfinished, ...split };
+  return {
+    completed,
+    missed,
+    impossible,
+    unfinished: current.open,
+    reassignments: split.reassignments,
+    midMission: split.midMission,
+    recoveryAssign: split.recoveryAssign,
+    unassigned: current.unassigned,
+  };
 }
 
 export function scenarioFromLog(log: MissionLog | null, fallback: Scenario): Scenario {
