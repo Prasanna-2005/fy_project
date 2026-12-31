@@ -28,6 +28,8 @@ const els = {
   seedInput: document.getElementById("seedInput"),
   methodSelect: document.getElementById("methodSelect"),
   runBtn: document.getElementById("runBtn"),
+  loadReplayBtn: document.getElementById("loadReplayBtn"),
+  replayFile: document.getElementById("replayFile"),
   resetBtn: document.getElementById("resetBtn"),
   setupHint: document.getElementById("setupHint"),
   editorEmpty: document.getElementById("editorEmpty"),
@@ -107,6 +109,8 @@ function bindUi() {
     state.method = els.methodSelect.value;
   });
   els.runBtn.addEventListener("click", runSimulation);
+  els.loadReplayBtn.addEventListener("click", () => els.replayFile.click());
+  els.replayFile.addEventListener("change", loadSavedReplay);
   els.resetBtn.addEventListener("click", () => {
     els.presetToggle.checked = false;
     state.presetOn = false;
@@ -391,6 +395,29 @@ function hideHover() {
   sceneA.setHover(null);
   sceneB.setHover(null);
   els.hoverCard.classList.add("hidden");
+}
+
+async function loadSavedReplay() {
+  const file = els.replayFile.files && els.replayFile.files[0];
+  els.replayFile.value = "";
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data || !data.runs || !data.scenario) {
+      throw new Error("Saved replay is missing scenario or runs.");
+    }
+    state.log = normalizeLog(data);
+    state.scenario = {
+      ...state.scenario,
+      ...data.scenario,
+      payloadFailures: data.scenario.capabilityChanges || data.scenario.payloadFailures || [],
+    };
+    enterPlayback();
+    els.statusLine.textContent = "Replaying saved mission";
+  } catch (err) {
+    els.statusLine.textContent = String(err.message || err);
+  }
 }
 
 async function runSimulation() {
