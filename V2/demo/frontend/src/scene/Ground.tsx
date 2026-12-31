@@ -17,8 +17,8 @@ void main() {
   float line = 1.0 - min(min(g.x, g.y), 1.0);
   float fade = smoothstep(0.0, 0.18, vUv.x) * smoothstep(0.0, 0.18, vUv.y)
     * smoothstep(0.0, 0.18, 1.0 - vUv.x) * smoothstep(0.0, 0.18, 1.0 - vUv.y);
-  vec3 base = vec3(0.055, 0.075, 0.098);
-  vec3 grid = vec3(0.145, 0.184, 0.235);
+  vec3 base = vec3(0.030, 0.042, 0.058);
+  vec3 grid = vec3(0.105, 0.135, 0.175);
   gl_FragColor = vec4(mix(base, grid, line * fade * 0.9), 1.0);
 }
 `;
