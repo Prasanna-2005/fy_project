@@ -467,6 +467,7 @@ export function App() {
                 </p>
                 {selected && !presetOn && !log ? (
                   <Editor
+                    key={selected.kind + "-" + selected.index}
                     scenario={scenario}
                     selected={selected}
                     onSave={setScenario}
