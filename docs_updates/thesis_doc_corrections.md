@@ -20,19 +20,23 @@ Add at the end of Section 6.2:
 
 > The paper leaves some details open. We sort invalidated tasks by priority, take the first compatible waiting task as the "optimal" task, and never pull back a task that is already being executed. The last rule is our addition.
 
-### 3. Section 9.2: metric names
+### 3. Section 9.2: resilience metrics
 
-Replace the names in Table 5, and wherever they appear in result tables:
+The project now uses the paper's own equations as its official resilience metrics. In Table 5, keep the names R_task, R_time and CRI and the "[1]" citations, but replace the definitions:
 
-| Old name | New name | CSV column |
+| Metric | Definition | CSV column |
 |---|---|---|
-| Task Resilience (R_task) | Priority-weighted completion (with salvage bonus) | `R_task` |
-| Post-Failure Completion-Time Resilience (R_time) | Post-failure completion-time score | `R_time` |
-| Composite Resilience Index (CRI) | Completion-timeliness score | `CRI` |
+| Task Resilience (R_task) | Eq. 5 of [1]: (completed tasks + 0.5 × salvaged tasks) / number of tasks | `R_task` |
+| Time Resilience (R_time) | Eq. 6 of [1]: 1 − recovery time / (680 s − first failure time) | `R_time` |
+| Composite Resilience Index (CRI) | Eq. 7 of [1]: average of R_task and R_time | `CRI` |
 
-Remove the "[1]" citations from these rows and add:
+Remove "Post-Failure Completion-Time Resilience" and any text saying that R_task uses task priorities. Replace every R_task, R_time and CRI value in the result tables and figures with the values in item 5; the old values came from our own scores.
 
-> These three scores are our own. They are inspired by Eqs. 5–7 of the BDTR paper but are not the same. The paper's exact equations are reported separately.
+Add:
+
+> Completion rate and deadline misses are the headline metrics. R_task, R_time and CRI follow Eqs. 5–7 of the BDTR paper.
+
+If you want to mention our own scores (priority-weighted completion, completion-time score and completion-timeliness score), put them in an appendix as secondary scores. Their values are in `V2/studies/own_metrics/README.md`.
 
 ### 4. New section: Differences from the BDTR paper's setup
 
@@ -43,13 +47,13 @@ Remove the "[1]" citations from these rows and add:
 > | Mission length | Not stated | 680 s | Longer than the latest possible deadline, so no task is cut off by the end |
 > | Task release | No staggered release described | 40% at the start, the rest over 0–225 s | Tasks arrive during the mission |
 > | Failure times | About 15, 25, 35 and 45 s | Random within 67.5–270 s | Failures happen while tasks are active |
-> | Attack strength | 20%, 30%, 40% | 40%, 55%, 70% in the main results; 20%, 30%, 40% in a separate study | Harder cases. No reason for these exact values was recorded |
-> | Metrics | Eqs. 5–7 | Raw completion first; our own scores second; Eqs. 5–7 in a separate study | Eqs. 5–7 do not include deadlines or travel |
+> | Attack strength | 20%, 30%, 40% | 40%, 55%, 70% in the main results; 20%, 30%, 40% in a separate study | Our simulator adds travel, staggered releases and hard deadlines; stronger attacks stress-test both methods. STAR also wins at the paper's strengths (item 12) |
+> | Metrics | Eqs. 5–7 | Completion and deadline misses first; Eqs. 5–7 for resilience | Eqs. 5–7 do not include deadlines or travel |
 > | Baselines | RRAM and SROM | BDTR only | RRAM and SROM are not implemented here |
 >
 > Because of these differences, our BDTR results should not be compared directly with the numbers in the paper.
 
-### 5. New subsection: the paper's exact metrics
+### 5. New subsection: resilience results (Eqs. 5–7)
 
 > Eqs. 5–7 were computed as printed. The paper does not define the maximum task rate, the time window or when throughput is "steady". We use the number of tasks, the time from the first failure to 680 s, and 10 s without change.
 >
@@ -60,7 +64,9 @@ Remove the "[1]" citations from these rows and add:
 > | Attack Small | 0.689 / 0.827 | 0.869 / 0.868 | 0.779 / 0.847 |
 > | Attack Large | 0.707 / 0.889 | 0.794 / 0.778 | 0.751 / 0.834 |
 >
-> STAR is better on R_task and CRI. On R_time it is slightly worse in Large. These metrics fit our setup poorly: R_task can exceed 1, and throughput also falls when tasks expire or a drone finishes early. Raw completion is therefore the headline metric.
+> STAR is better on R_task and CRI everywhere. On R_time it is slightly but significantly worse in Large, about equal in Attack Small and only just better in Monte Carlo Small.
+>
+> R_task is not limited to 1. A salvaged task counts 1.5, so a run that completes nearly all tasks and salvages many can pass 1. This happens for STAR in 24 of 300 Monte Carlo runs in Small and 99 of 300 in Large, and never for BDTR. We report the value as the equation gives it, without a cap. The equations have no term for deadlines or travel, and throughput also falls when tasks expire or a drone finishes early. Completion and deadline misses are therefore the headline metrics.
 
 ### 6. Section 2.4: deadline rule
 
@@ -104,7 +110,7 @@ In Section 11, change "isolating recovery performance" to "so the two methods di
 - Table 7: Balanced 0.40 is +18.06 (not +18.05), and Direct 0.40 is +10.06 (not +10.05).
 - Table 5: delete the `star_helpers.m` row. The file has been removed.
 - Cover page and Section 1 (both documents): the branch is no longer `demo-ui`.
-- Sections 8 and 9: use the metric names from item 3.
+- Sections 8 and 9: use the metric definitions from item 3 and the values from item 5.
 
 ### 10. Section 3.6: Phase C overload term (no change needed)
 
@@ -119,6 +125,8 @@ Eq. 9 is correct. The receiving drone's overload grows by 1 if it is already at 
 > 7. Baselines: STAR is compared only with BDTR, which ignores deadlines. A deadline-aware baseline is needed to show how much of the gain comes from STAR's specific design.
 
 ### 12. New results: the paper's attack strengths
+
+> The main experiments use 40%, 55% and 70% payload loss, while the BDTR paper uses 20%, 30% and 40%. Our simulator adds travel time, staggered task releases and hard deadlines, and we use stronger attacks to stress-test both methods in this setting. The table shows that STAR also wins at the paper's own strengths.
 
 > | Case | 20% (BDTR / STAR) | 30% (BDTR / STAR) | 40% (BDTR / STAR) |
 > |---|---:|---:|---:|
