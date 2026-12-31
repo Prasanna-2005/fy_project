@@ -3,6 +3,9 @@ function [uavs, tasks, U_out, planLog] = star_plan(uavs, tasks, U_in, affectedUA
 %            Phase B Cascading Relocation, Phase C Lexicographic Refinement.
 %
 %   [uavs, tasks, U_out, planLog] = star_plan(uavs, tasks, U_in, affectedUAVs, t, cfg, opts, D_dist)
+%   h = star_plan('__test_handles__')  test-only hook used by verify_star:
+%       returns handles to this file's refreshFast, screenFast, evalInsertFast,
+%       removalGainFast and evalIntraFast without running the planner.
 %
 %   Aligned to move_fleet_step.m discrete-tick physics (dt = cfg.sim.dt).
 %   The planner uses nominal task execution times; overload stretching remains

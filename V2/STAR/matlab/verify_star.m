@@ -1,6 +1,8 @@
 function verify_star()
 % VERIFY_STAR  Standalone unit-test & single-seed smoke-test script.
-%   Test 1: Brute-Force Timeline Oracle Equivalence (EVAL, REMOVAL_GAIN, EVAL_INTRA)
+%   Test 1: Brute-Force Timeline Oracle Equivalence. Uses star_plan('__test_handles__')
+%           to check the planner's own refreshFast, screenFast, evalInsertFast,
+%           removalGainFast and evalIntraFast against an independent oracle.
 %   Test 2: Shared BDTR Initialization and Payload-Failure Replanning
 %   Test 3: Lexicographic Potential Monotonicity Test
 %   Test 4: Single-Seed Smoke Test (Small seed 1 & Large seed 1, Random @ 0.55)

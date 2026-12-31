@@ -2,6 +2,7 @@ function summarize_benchmarks()
 % SUMMARIZE_BENCHMARKS  Verify all 4 benchmark CSVs and compute BDTR vs STAR summary tables & paired statistics.
 %   STAR = BDTR initial allocation + STAR recovery (star-realloc).
 %   Reads only from V2/BDTR/results/, V2/STAR/results/, and V2/shared/config/.
+%   nImpossible uses the shared data-only definition in V2/shared/metrics/classify_failures.m.
 
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));

@@ -230,7 +230,8 @@ end
 
 %% ======================= FIG 3: MC METRICS SUMMARY =======================
 function files = plotFig3MCMetrics(T, cfgExp, outDir, algoStr)
-% Monte Carlo means +/- 95% CI: completion, completion over feasible tasks,
+% Monte Carlo means +/- 95% CI: completion, completion over feasible tasks
+% (V2/shared/metrics/classify_failures.m),
 % deadline-miss rate, and (secondary) CRI.
 zVal      = cfgExp.plotting.mcSummary.zValue;
 scenarios = cfgExp.scenarios.names;

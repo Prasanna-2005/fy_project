@@ -5,6 +5,7 @@ function summarize_ablations()
 %   Ablations use the Attack dataset, 3 strategies x strengths {0.55, 0.70}
 %   x 30 seeds = 180 paired runs per scenario per variant.
 %   Writes STAR/results/ablations/star_ablation_summary.csv and prints tables.
+%   Feasible completion uses the shared data-only definition in V2/shared/metrics/classify_failures.m.
 
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));

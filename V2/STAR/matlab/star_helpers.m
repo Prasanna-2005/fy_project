@@ -3,6 +3,9 @@ function helpers = star_helpers()
 %   REFRESH, SCREEN, EVAL, EVAL_INTRA, REMOVAL_GAIN.
 %   Aligned to move_fleet_step.m discrete-tick physics (dt = 1s default).
 %   All functions are deterministic (zero RNG calls).
+%   Legacy reference implementation, no longer called by star_plan or verify_star.
+%   star_plan uses its own fast functions; verify_star Test 1 accesses those
+%   through star_plan('__test_handles__').
 
 helpers.refresh      = @star_refresh_fn;
 helpers.screen       = @star_screen_fn;

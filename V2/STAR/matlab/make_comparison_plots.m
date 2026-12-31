@@ -2,6 +2,7 @@ function make_comparison_plots()
 % MAKE_COMPARISON_PLOTS  Generate 4 comparison figures (300 DPI PNG + FIG)
 %   comparing BDTR vs. STAR in V2/comparison_plots/.
 %   Reads only from precomputed CSVs (BDTR/results, STAR/results).
+%   Impossible tasks use the shared data-only definition in V2/shared/metrics/classify_failures.m.
 %   Uses strictly "BDTR" and "STAR" labels everywhere.
 
 starDir = fileparts(mfilename('fullpath'));
@@ -206,6 +207,7 @@ end
 
 %% ================= COMP 3: FEASIBLE COMPLETION (BDTR vs STAR) =================
 function files = makeComp3FeasibleCompletion(TbA, TsA, TbM, TsM, cfgExp, colBdtr, colStar, outDir)
+% Impossible tasks: V2/shared/metrics/classify_failures.m (same for both algorithms).
 % Markers: mean completion over feasible tasks, completed / (total - impossible),
 % with 95% CI. Faint bars: mean completion over all tasks. The connecting line
 % is the gap between the two.
@@ -344,7 +346,7 @@ end
 function files = makeComp4FailureCauses(TbA, TsA, TbM, TsM, cfgExp, outDir)
 % Grouped stacked bars: BDTR next to STAR. Stacks are the mean share of
 % tasks (%) that were completed, impossible, deadline misses, or unfinished
-% at the horizon (classify_failures.m). One panel per scenario for the
+% at the horizon (V2/shared/metrics/classify_failures.m). One panel per scenario for the
 % attack experiment (strategy x strength) and one for Monte Carlo.
 scenarios   = cfgExp.scenarios.names;
 stratCodes  = {cfgExp.strategies.code};

@@ -9,6 +9,10 @@ function cfg = common_config(strategy, scenario, taskSeed)
 %   strategy: 'rram', 'bdtr', 'reactive', or 'srom' (default: 'reactive')
 %   scenario: 'small' or 'large' (default: 'small')
 %   taskSeed: integer seed for random task generation (default: 1001)
+%
+% Generated scenarios do not set cfg.initMode, so simulations use the default
+% priority start. Set cfg.initMode = 'deadline' after loading a scenario to use
+% the deadline-first start (V2/studies/deadline_first_start/README.md).
 
 if nargin < 1 || isempty(strategy)
     strategy = 'reactive';

@@ -1,6 +1,12 @@
 function result = sim(cfg, strategy)
 % SIM  Run one full mission timeline under the BDTR policy (Headless Batch).
 % strategy: 'bdtr' (Section 2 of BDTR_Baseline_Methods.md)
+%
+%   cfg.initMode: 'priority' (default) assigns highest priority first;
+%                 'deadline' assigns earliest absolute deadline first.
+%                 Applies at t=0 and to arriving tasks only; see
+%                 V2/studies/deadline_first_start/README.md.
+%   Failure causes are computed by V2/shared/metrics/classify_failures.m.
 
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'common'));
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
@@ -13,6 +19,14 @@ if nargin < 2 || isempty(strategy)
 end
 if ~strcmp(strategy, 'bdtr')
     error('sim:unknownStrategy', 'Expected strategy "bdtr", got "%s".', strategy);
+end
+
+initMode = 'priority';
+if isfield(cfg, 'initMode') && ~isempty(cfg.initMode)
+    initMode = lower(char(cfg.initMode));
+end
+if ~strcmp(initMode, 'priority') && ~strcmp(initMode, 'deadline')
+    error('sim:unknownInitMode', 'Expected cfg.initMode "priority" or "deadline", got "%s".', initMode);
 end
 
 uavs  = makeFleet(cfg);
@@ -29,7 +43,7 @@ for pIdx = pendingTasks
 end
 
 if ~isempty(initTasks)
-    [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, initTasks);
+    [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, initTasks, initMode);
     events = [events, ev0];
 end
 
@@ -37,12 +51,18 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
 
     % ---- Dynamic Midway Task Release ----
     % v2-fixes: all tasks released on this tick are assigned together with
-    % BDTR's initial-allocation rule (highest priority first, index tie-break,
+    % BDTR's initial-allocation rule (highest priority first by default, or
+    % earliest deadline first for cfg.initMode 'deadline'; index tie-break;
     % capable UAV with the shortest queue). Same rule in BDTR and STAR.
     releasedNow = find(strcmp({tasks.status}, 'pending') & [tasks.releaseTime] <= t);
     if ~isempty(releasedNow)
-        relPri = [tasks(releasedNow).priority];
-        [~, relOrd] = sortrows([-relPri(:), releasedNow(:)]);
+        if strcmp(initMode, 'deadline')
+            relDead = [tasks(releasedNow).deadline];
+            [~, relOrd] = sortrows([relDead(:), releasedNow(:)]);
+        else
+            relPri = [tasks(releasedNow).priority];
+            [~, relOrd] = sortrows([-relPri(:), releasedNow(:)]);
+        end
         releasedNow = releasedNow(relOrd);
     end
     for j = releasedNow
@@ -68,7 +88,7 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
         if ~strcmp(tasks(j).status, 'complete') && ~strcmp(tasks(j).status, 'failed') && ~strcmp(tasks(j).status, 'pending')
             if t >= tasks(j).deadline
                 tasks(j).status = 'failed';
-                tasks(j).failTime = t; % v2-fixes: for failure-cause classification
+                tasks(j).failTime = t; % v2-fixes: records when the task expired (not used by classify_failures)
                 i = tasks(j).assignedUAV;
                 if i > 0 && i <= numel(uavs)
                     uavs(i).queue = uavs(i).queue(uavs(i).queue ~= j);
@@ -97,14 +117,22 @@ end
 
 %% ======================= BDTR ALGORITHM LOGIC =======================
 
-function [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, taskIndices)
+function [uavs, tasks, ev0] = bdtrInitialAllocation(uavs, tasks, taskIndices, initMode)
 if nargin < 3 || isempty(taskIndices)
     taskIndices = 1:numel(tasks);
 end
 ev0 = struct('time', {}, 'taskIdx', {}, 'oldUAV', {}, 'newUAV', {}, 'trigger', {}, 'reason', {});
 
-subPriorities = [tasks(taskIndices).priority];
-[~, ord] = sortrows([-subPriorities(:), taskIndices(:)]);
+if nargin < 4 || isempty(initMode)
+    initMode = 'priority';
+end
+if strcmp(initMode, 'deadline')
+    subDeadlines = [tasks(taskIndices).deadline];
+    [~, ord] = sortrows([subDeadlines(:), taskIndices(:)]);
+else
+    subPriorities = [tasks(taskIndices).priority];
+    [~, ord] = sortrows([-subPriorities(:), taskIndices(:)]);
+end
 orderedTasks = taskIndices(ord);
 
 for idx = 1:numel(orderedTasks)
@@ -413,7 +441,7 @@ metrics.overloadExecSteps   = oc(1);
 metrics.overloadUavSteps    = oc(2);
 metrics.overloadActivations = oc(3);
 
-% v2-fixes: failure-cause split
+% v2-fixes: failure-cause split using the shared data-only definition
 fc = classify_failures(tasks, cfg);
 metrics.nCompleted             = fc.nCompleted;
 metrics.nImpossible            = fc.nImpossible;
