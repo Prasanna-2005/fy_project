@@ -1,6 +1,12 @@
 # BDTR Baseline Runner
 
-Robustness study: see [Deadline-first start](../../studies/deadline_first_start/README.md), which compares the default priority start with a deadline-first start for both BDTR and STAR.
+Robustness studies (all separate from the main results):
+
+- [Deadline-first start](../../studies/deadline_first_start/README.md): both methods with a deadline-first starting allocation.
+- [Paper attack strengths](../../studies/paper_attack_strengths/README.md): the BDTR paper's 20/30/40% strengths.
+- [Paper metrics](../../studies/paper_metrics/README.md): the BDTR paper's Eqs. 1–7 as printed.
+- [Harmless failures](../../studies/trigger_control/README.md): how much of STAR's gain is replanning rather than recovery.
+- [Held-out seeds](../../studies/heldout_seeds/README.md): 100 seeds not used in development.
 
 ## 1. File Roles
 
@@ -45,19 +51,37 @@ plot_results("BDTR");
   - `completionRate`: `"completed"`
   - `failedRate`: `"failed by deadline"`
   - `unfinishedRate`: `"unfinished at horizon (tEnd)"` (computed by runners from `res.tasks` because `sim.m` omits it from `result.metrics`).
-- **CRI / `R_time` Queue-Pruning Note (`realistic_local`):** Under finite deadlines (travel enabled at 5 m/s), `compute_paper_metrics.m` (`detectThroughputEquilibrium`, lines 245–251) clears expired tasks (`deadline(j) <= t`) from `assigned(j)`, shrinking virtual queue lengths before the work finishes and inflating `R_time` / `CRI` when deadline misses are heavy.
+- **Queue-based metrics:** only the legacy columns `R_time_legacy` and `CRI_legacy` depend on queue lengths. Expired tasks leave the queues early, which makes these two look better when many deadlines are missed. The current `R_time` and `CRI` use completion times and do not have this problem.
 - **Seed Rules:** `instanceSeed = seed`, `attackSeed = seed + 100000`. Explicit `rng(..., 'twister')` precedes every `common_config` and `generate_attack_events` call because `generate_attack_events.m` ends with `rng('shuffle')` (line 144).
 - **Warning Suppression:** Runners suppress MATLAB's built-in `sim` shadow warning via `onCleanup`.
 - **Plots:** 300 dpi PNG only in `V2/BDTR/plots/`:
   1. `fig1_attack_heatmap.png` — Attack matrix heatmap (`completionRate` across 3 strategies $\times$ 3 strengths).
   2. `fig2_mc_distributions.png` — Monte Carlo completion rate distributions (`Random`, strength `0.55`, $n = 300$).
-  3. `fig3_mc_metrics.png` — Monte Carlo completion rate, completion over feasible tasks, and deadline-miss rate (`nDeadlineMiss` / total tasks), plus CRI as a secondary panel: mean and 95% interval for Small and Large (Random, strength 0.55).
-  4. `fig4_cri_vs_attack.png` — Mean `CRI` vs. payload slots lost (`Small`: `3, 4, 6`; `Large`: `8, 10, 13`; strengths `0.40, 0.55, 0.70`) across `Random`, `Balanced`, and `Direct` with 95% $t$-interval (`df = 29`, `t = 2.04523`) and shared y-axis `[0.4, 0.8]`.
-     - **Caption:** Attacks are drawn across the timing window `[67.5, 270]` s, not applied one after another in time. `'Slots lost'` is the number of failed `(UAV, payload)` slots. `CRI` is affected by the queue-pruning artifact under `realistic_local`.
+  3. `fig3_mc_metrics.png` — Monte Carlo completion rate, completion over feasible tasks, and deadline-miss rate (`nDeadlineMiss` / total tasks), plus the completion-timeliness score (`CRI` column) as a secondary panel: mean and 95% interval for Small and Large (Random, strength 0.55).
+  4. `fig4_completion_timeliness_vs_attack.png` — Mean completion-timeliness score (`CRI` column) vs. payload slots lost (`Small`: `3, 4, 6`; `Large`: `8, 10, 13`; strengths `0.40, 0.55, 0.70`) across `Random`, `Balanced`, and `Direct` with 95% $t$-interval (`df = 29`, `t = 2.04523`) and shared y-axis `[0.4, 0.8]`.
+     - **Caption:** Attacks are drawn across the timing window `[67.5, 270]` s, not applied one after another in time. `'Slots lost'` is the number of failed `(UAV, payload)` slots.
+  - Versions with the clearer metric names are in `V2/BDTR/plots/renamed_metrics/`. The older figures, including `fig4_cri_vs_attack.png`, are kept unchanged.
+
+### Metric names
+
+`R_task`, `R_time` and `CRI` in the CSVs are this project's own measures, not the paper's Eqs. 5–7. Plots and summaries use the clearer names below. New CSVs contain both columns; older CSVs contain only the old one. `add_metric_aliases.m` in `V2/shared/metrics/` defines the names.
+
+| Old column | Clearer name | What it measures |
+|---|---|---|
+| `R_task` | `priorityCompletionScore` | Priority-weighted completion, plus a small bonus for salvaged tasks |
+| `R_time` | `completionTimeScore` | How early tasks finish after the first failure; unfinished tasks count as the mission end |
+| `CRI` | `completionTimelinessScore` | 50/50 average of the two scores above |
+| `throughputRecovery` | `salvageFraction` | Share of at-risk tasks that were still completed |
+
+The paper's own metrics are in the [paper metrics study](../../studies/paper_metrics/README.md).
+
+### Deadline rule
+
+In each 1 s tick, the deadline check (`t >= deadline` fails the task) runs before drones move and finish work. A task must therefore finish on a tick strictly before its deadline. Allowing a finish exactly on the deadline tick (`t > deadline`) changes Monte Carlo completion by less than 0.1 pp for either method, so the rule does not affect the comparison.
 
 ## 4. Initial Allocation and Failure Causes
 
-`cfg.initMode` controls the order of tasks assigned at t = 0 and when new tasks arrive, in both BDTR and STAR. `'priority'` (default, including when the field is absent) assigns highest priority first; `'deadline'` assigns earliest absolute deadline first. In both cases, ties go to the lowest task index and each task goes to the capable drone with the shortest queue. Reallocation and recovery are the same for both options.
+`cfg.initMode` controls the order of tasks assigned at t = 0 and when new tasks arrive, in both BDTR and STAR. `'priority'` (default, including when the field is absent) assigns highest priority first; `'deadline'` assigns earliest absolute deadline first. In both cases, ties go to the lowest task index and each task goes to the capable drone with the shortest queue. Reallocation and recovery are the same for both options. The BDTR paper does not state how tasks are first assigned, so the priority order is this project's choice.
 
 Both algorithms use `V2/shared/metrics/classify_failures.m`. An impossible task (`nImpossible`) is determined only from the scenario data: no drone that initially carries the required payload can fly directly to the task and finish it on or after its release, before its deadline, before that drone loses the payload, and by the end of the mission. The count is identical for BDTR and STAR on the same scenario. The remaining tasks that fail at their deadline are deadline misses (`nDeadlineMiss`), and the remaining tasks still open at the horizon are unfinished (`nUnfinished`). `completionRateFeasible = nCompleted / (total - nImpossible)`. Raw completion (`completionRate`) remains the main metric.
 

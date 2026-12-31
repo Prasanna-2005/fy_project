@@ -1,6 +1,12 @@
 # STAR Runner
 
-Robustness study: see [Deadline-first start](../../studies/deadline_first_start/README.md), which compares the default priority start with a deadline-first start for both BDTR and STAR.
+Robustness studies (all separate from the main results):
+
+- [Deadline-first start](../../studies/deadline_first_start/README.md): both methods with a deadline-first starting allocation.
+- [Paper attack strengths](../../studies/paper_attack_strengths/README.md): the BDTR paper's 20/30/40% strengths.
+- [Paper metrics](../../studies/paper_metrics/README.md): the BDTR paper's Eqs. 1–7 as printed.
+- [Harmless failures](../../studies/trigger_control/README.md): how much of STAR's gain is replanning rather than recovery.
+- [Held-out seeds](../../studies/heldout_seeds/README.md): 100 seeds not used in development.
 
 ## 1. File Roles
 
@@ -11,7 +17,7 @@ Robustness study: see [Deadline-first start](../../studies/deadline_first_start/
 - Timeline primitives live inside `star_plan.m` (`refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast`, `evalIntraFast`).
 - `V2/shared/metrics/classify_failures.m` — Shared BDTR and STAR classification of impossible tasks, deadline misses and unfinished tasks.
 - `V2/STAR/matlab/move_fleet_step.m`, `stretched_exec.m`, `overload_params.m` — Identical copies from `V2/BDTR/matlab/`.
-- `V2/STAR/matlab/compute_paper_metrics.m` — Resilience metrics: `R_task`, `R_time`, `CRI`, `R_time_legacy`, `CRI_legacy`, `meanPostCompTime`, `throughputRecovery`, `nAtRisk`, `nSalvaged`, `T_recover`, `deltaT`. The legacy metrics use queue-based recovery. `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
+- `V2/STAR/matlab/compute_paper_metrics.m` — Project metrics (see [Metric names](#metric-names)): `R_task`, `R_time`, `CRI`, `R_time_legacy`, `CRI_legacy`, `meanPostCompTime`, `throughputRecovery`, `nAtRisk`, `nSalvaged`, `T_recover`, `deltaT`. The legacy metrics use queue-based recovery. `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
 - `V2/STAR/matlab/run_star_attack.m` — 540 Attack runs, runs STAR (BDTR init + STAR recovery) only.
 - `V2/STAR/matlab/run_star_mc.m` — 600 Monte Carlo runs.
 - `V2/STAR/matlab/verify_star.m` — Unit verification, shared-initialization tests & smoke tests. Test 1 uses `star_plan('__test_handles__')` to check the planner's actual `refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast` and `evalIntraFast` against an independent brute-force timeline oracle.
@@ -44,6 +50,10 @@ plot_results("STAR");
 - Initial allocation option: `cfg.initMode` controls the order of tasks assigned at t = 0 and when new tasks arrive, in both BDTR and STAR. `'priority'` (default, including when the field is absent) assigns highest priority first; `'deadline'` assigns earliest absolute deadline first. In both cases, ties go to the lowest task index and each task goes to the capable drone with the shortest queue. Reallocation and recovery are the same for both options.
 - Overload logging: result CSVs record `overloadExecSteps`, `overloadUavSteps`, and `overloadActivations`.
 
+### Deadline rule
+
+In each 1 s tick, the deadline check (`t >= deadline` fails the task) runs before drones move and finish work. A task must therefore finish on a tick strictly before its deadline. Allowing a finish exactly on the deadline tick (`t > deadline`) changes Monte Carlo completion by less than 0.1 pp for either method, so the rule does not affect the comparison.
+
 ## 4. Physics Parity
 
 - All physics (flight, overload stretch, deadline expiry, capability changes) are identical to BDTR.
@@ -66,7 +76,31 @@ algorithm,scenario,experiment,strategy_label,strategy_code,strength,realised_slo
 
 "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the required payload could finish the task if it had nothing else to do, flying straight from its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are excluded, so the feasible denominator is as large as possible. Feasible completion therefore means completion over tasks that were not provably impossible, not completion over truly achievable tasks. This definition is identical for both algorithms, and raw completion remains the headline metric.
 
-Ablation results append a `variant` column and do not include the three overload-logging columns.
+Ablation results append a `variant` column and do not include the three overload-logging columns. New runs also append the four clearer metric names below.
+
+### Metric names
+
+`R_task`, `R_time` and `CRI` in the CSVs are this project's own measures, not the paper's Eqs. 5–7. Plots and summaries use the clearer names below. New CSVs contain both columns; older CSVs contain only the old one. `add_metric_aliases.m` in `V2/shared/metrics/` defines the names.
+
+| Old column | Clearer name | What it measures |
+|---|---|---|
+| `R_task` | `priorityCompletionScore` | Priority-weighted completion, plus a small bonus for salvaged tasks |
+| `R_time` | `completionTimeScore` | How early tasks finish after the first failure; unfinished tasks count as the mission end |
+| `CRI` | `completionTimelinessScore` | 50/50 average of the two scores above |
+| `throughputRecovery` | `salvageFraction` | Share of at-risk tasks that were still completed |
+
+The paper's own metrics are in the [paper metrics study](../../studies/paper_metrics/README.md).
+
+### Ablation statistics
+
+`summarize_ablations.m` compares each variant with full STAR on the attack runs at 55% and 70%. The six cases with the same seed share the same tasks, so they are averaged first and the tests use 30 seed values. Wilcoxon signed-rank tests, Holm-corrected over all 8 tests. Output: `star_ablation_summary_wilcoxon.csv`. The older `star_ablation_summary.csv` used a sign test on 180 rows and is kept only for reference.
+
+| Removed component | Small, pp [95% CI] | Holm p | Large, pp [95% CI] | Holm p |
+|---|---:|---:|---:|---:|
+| A7: fleet-wide screening | −2.99 [−3.69, −2.28] | 1.7e-5 | −2.47 [−2.85, −2.10] | 1.4e-5 |
+| A5: Phase C refinement | −0.67 [−1.14, −0.21] | 0.027 | −1.29 [−1.55, −1.03] | 2.3e-5 |
+| A3: relocation chains | −0.17 [−0.69, +0.36] | 0.91 (not significant) | −1.00 [−1.29, −0.71] | 4.4e-5 |
+| A4: priority displacement | +0.08 [−0.24, +0.39] | 0.94 (not significant) | −0.04 [−0.19, +0.10] | 0.91 (not significant) |
 
 ## 6. Zero RNG Guarantee
 

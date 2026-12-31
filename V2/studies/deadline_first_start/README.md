@@ -6,7 +6,7 @@ This is a robustness study of the starting task allocation. It is not a separate
 
 Both BDTR and STAR use a greedy rule to assign tasks at the start of the mission and when new tasks arrive: each task goes to the capable drone with the shortest queue.
 
-- **Priority start (default):** tasks are assigned highest priority first, as in the published BDTR baseline.
+- **Priority start (default):** tasks are assigned highest priority first. The BDTR paper does not state its starting rule, so this order is this project's choice.
 - **Deadline-first start:** tasks are assigned by earliest absolute deadline first. This ordering is known as earliest-deadline-first (EDF).
 
 Ties between tasks are broken by task index in both cases. The study uses the same datasets and seeds as the main experiments: Random, Balanced and Direct attacks at 40%, 55% and 70% payload loss (30 seeds each), plus 300 Monte Carlo runs (Random, 55%), for both Small and Large scenarios. That is 1,140 runs for each algorithm, 2,280 in total. Ablations were not rerun.
@@ -123,6 +123,6 @@ Totals across runs. Impossible tasks are determined only from the scenario data 
 
 ## Conclusion
 
-The deadline-first start improves overall completion for both algorithms: by 1.2–1.5 pp for STAR and 1.7–1.9 pp for BDTR. STAR's overall margin stays the same within about 0.6 pp, changing by between −0.57 and +0.19 pp. STAR still wins almost every run. This indicates that STAR's advantage comes mainly from how it recovers after payload failures, not only from the starting allocation.
+The deadline-first start improves overall completion for both algorithms: by 1.2–1.5 pp for STAR and 1.7–1.9 pp for BDTR. STAR's overall margin stays the same within about 0.6 pp, changing by between −0.57 and +0.19 pp. STAR still wins almost every run. STAR's advantage therefore does not depend on which of these two starting orders is used. It does not show that the advantage comes from recovering lost payloads: the [harmless-failure study](../trigger_control/README.md) finds a similar margin when nothing is lost, so most of it comes from deadline-aware replanning at the failure times.
 
-The main results continue to use the priority start, because that is the published BDTR baseline.
+The main results continue to use the priority start.
