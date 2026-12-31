@@ -47,6 +47,28 @@ import { toast } from "sonner";
 import { MissionCanvas } from "@/scene/MissionCanvas";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
+const GUIDE_STEPS = [
+  {
+    t: 0,
+    title: "Same start",
+    text: "BDTR and STAR begin with the same assignment. STAR only changes recovery after a payload is lost.",
+  },
+  {
+    t: 48,
+    title: "First payload loss",
+    text: "UAV-2 loses Camera. Watch which tasks move, and whether they still have time to finish.",
+  },
+  {
+    t: 88,
+    title: "Second payload loss",
+    text: "UAV-3 loses Thermal. Compare how many rescued tasks each method can still complete.",
+  },
+  {
+    t: 250,
+    title: "Final outcome",
+    text: "The mission clock has stopped. Compare completed tasks and deadline misses.",
+  },
+];
 export function App() {
   const fileRef = useRef<HTMLInputElement>(null);
   const lastTs = useRef(0);
@@ -68,6 +90,8 @@ export function App() {
   const [failTime, setFailTime] = useState("80");
   const [followEvents, setFollowEvents] = useState(false);
   const [summaryHidden, setSummaryHidden] = useState(false);
+  const [present, setPresent] = useState(false);
+  const [guideStep, setGuideStep] = useState(0);
 
   const playbackScenario = scenarioFromLog(log, scenario);
   const hasBdtr = Boolean(log?.runs.bdtr);
@@ -153,8 +177,11 @@ export function App() {
 
   function resetSetup() {
     setPresetOn(false);
+    setPresent(false);
+    setGuideStep(0);
     setScenario(emptyScenario());
     setSelected(null);
+    setSidebarOpen(true);
     exitPlayback();
     setStatus("Ready. Build a scenario or turn on the demo preset.");
   }
@@ -261,6 +288,8 @@ export function App() {
       setLog(normalizeLog(data));
       setTime(0);
       setPlaying(true);
+      setSidebarOpen(false);
+      setSummaryHidden(false);
       setStatus("Replaying mission");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -271,7 +300,7 @@ export function App() {
     }
   }
 
-  async function loadSavedSample() {
+  async function loadSavedSample(autoplay = true) {
     try {
       const response = await fetch("/samples/seed7-both.json");
       if (!response.ok) throw new Error("Saved replay could not be loaded.");
@@ -282,8 +311,10 @@ export function App() {
       setScenario(scenarioFromLog(normalized, scenario));
       setPresetOn(true);
       setTime(0);
-      setPlaying(true);
+      setPlaying(autoplay);
+      setSidebarOpen(false);
       setSummaryHidden(false);
+      setGuideStep(0);
       setStatus("Replaying saved mission");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -301,6 +332,8 @@ export function App() {
       setScenario(scenarioFromLog(normalized, scenario));
       setTime(0);
       setPlaying(true);
+      setSidebarOpen(false);
+      setGuideStep(0);
       setStatus("Replaying saved mission");
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -404,10 +437,29 @@ export function App() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => void loadSavedSample()}>Saved seed-7 replay (Both)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void loadSavedSample(true)}>Saved seed-7 replay (Both)</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => fileRef.current?.click()}>Open replay file…</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button
+            variant={present ? "default" : "outline"}
+            onClick={() => {
+              const next = !present;
+              setPresent(next);
+              if (next) {
+                setMethod("both");
+                setSidebarOpen(false);
+                setGuideStep(0);
+                if (!log) void loadSavedSample(false);
+                else {
+                  setPlaying(false);
+                  setTime(GUIDE_STEPS[0].t);
+                }
+              }
+            }}
+          >
+            Present
+          </Button>
           <Button variant="outline" onClick={resetSetup}>
             <RotateCcw />
             Reset
@@ -428,7 +480,7 @@ export function App() {
 
       <div className="flex min-h-0 flex-1">
         <motion.aside
-          animate={{ width: sidebarOpen ? 280 : 56 }}
+          animate={{ width: present ? 0 : sidebarOpen ? 280 : 56 }}
           transition={{ duration: 0.22, ease: "easeInOut" }}
           className="flex shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar"
         >
@@ -583,7 +635,7 @@ export function App() {
             </div>
           ) : null}
           {finished && log && !summaryHidden ? (
-            <div className="absolute right-3 bottom-[88px] z-20 w-72 rounded-md border border-border bg-card p-3 text-sm">
+            <div className={`absolute right-3 z-20 rounded-md border border-border bg-card p-3 ${present ? "bottom-[168px] w-80 text-base" : "bottom-[88px] w-72 text-sm"}`}>
               <div className="flex items-center justify-between">
                 <p className="font-medium">Mission complete</p>
                 <button
@@ -594,7 +646,7 @@ export function App() {
                   Hide
                 </button>
               </div>
-              <table className="mt-2 w-full font-mono text-xs tabular-nums">
+              <table className={`mt-2 w-full font-mono tabular-nums ${present ? "text-sm" : "text-xs"}`}>
                 <thead>
                   <tr className="text-left text-muted-foreground">
                     <th className="font-normal"></th>
@@ -661,7 +713,7 @@ export function App() {
               />
             ) : null}
           </div>
-          <div className="flex h-[76px] shrink-0 items-center gap-3 border-t border-border px-3">
+          <div className={`flex shrink-0 flex-wrap items-center gap-3 border-t border-border px-3 py-2 ${present ? "min-h-[88px]" : "min-h-[76px]"}`}>
             <Button
               variant="outline"
               size="icon"
@@ -722,13 +774,49 @@ export function App() {
                 setTime(next);
               }}
             />
-            <div className="w-[132px] text-right font-mono text-sm tabular-nums">
+            <div className={`text-right font-mono tabular-nums ${present ? "w-[160px] text-base" : "w-[132px] text-sm"}`}>
               {time.toFixed(1)} / {tEnd.toFixed(1)} s
             </div>
           </div>
+          {present && log ? (
+            <div className="shrink-0 border-t border-border bg-card px-4 py-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium">
+                    Step {guideStep + 1} of {GUIDE_STEPS.length}: {GUIDE_STEPS[guideStep].title}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">{GUIDE_STEPS[guideStep].text}</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={guideStep === 0}
+                    onClick={() => {
+                      const next = Math.max(0, guideStep - 1);
+                      setGuideStep(next);
+                      setPlaying(false);
+                      setTime(GUIDE_STEPS[next].t);
+                    }}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      const next = Math.min(GUIDE_STEPS.length - 1, guideStep + 1);
+                      setGuideStep(next);
+                      setPlaying(false);
+                      setTime(Math.min(tEnd, GUIDE_STEPS[next].t));
+                    }}
+                  >
+                    {guideStep === GUIDE_STEPS.length - 1 ? "Show result" : "Next"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
         </section>
 
-        <aside className={`flex shrink-0 flex-col border-l border-border bg-sidebar ${both || !log ? "w-[440px]" : "w-[280px]"}`}>
+        <aside className={`flex shrink-0 flex-col border-l border-border bg-sidebar ${present ? "w-[320px]" : both || !log ? "w-[400px]" : "w-[280px]"}`}>
           <div className="border-b border-border p-3">
             <h2 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">Live counters</h2>
             <Counters

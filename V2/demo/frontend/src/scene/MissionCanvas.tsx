@@ -1,6 +1,5 @@
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { ContactShadows, Line, OrbitControls } from "@react-three/drei";
-import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
@@ -78,10 +77,10 @@ function FitCamera() {
     const cam = camera as THREE.PerspectiveCamera;
     const target = new THREE.Vector3(50, 0, 50);
     // Viewing direction depends only on the pane aspect, so linked Both-mode panes agree.
-    // Narrow panes (Both mode) use a near top-down view so the map uses the pane height;
-    // wide panes keep the three-quarter view.
+    // Panes that are much taller or wider than the square map use a near top-down view
+    // so the map fills the limiting side instead of sitting in empty space.
     const aspect = size.width / Math.max(1, size.height);
-    const dir = (aspect < 1.15 ? new THREE.Vector3(0, 1, 0.17) : new THREE.Vector3(0, 0.8, 0.6)).normalize();
+    const dir = (aspect < 1.15 || aspect > 1.45 ? new THREE.Vector3(0, 1, 0.17) : new THREE.Vector3(0, 0.8, 0.6)).normalize();
     const corners: THREE.Vector3[] = [];
     for (const x of [-2, 102]) for (const z of [-2, 102]) for (const y of [0, 15]) corners.push(new THREE.Vector3(x, y, z));
     const margin = 0.97;
@@ -476,9 +475,6 @@ function SceneBody({
           );
         })}
       <OverlayProjector data={overlayData} uavRefs={overlay.uavRefs} taskRefs={overlay.taskRefs} lineRefs={overlay.lineRefs} />
-      <EffectComposer>
-        <Bloom intensity={0.22} luminanceThreshold={0.72} luminanceSmoothing={0.2} />
-      </EffectComposer>
     </>
   );
 }

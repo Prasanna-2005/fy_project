@@ -2,6 +2,20 @@ import { useRef, useState } from "react";
 
 export type TimelineMark = { t: number; kind: "loss" | "reassign"; title: string };
 
+function groupMarks(marks: TimelineMark[]): TimelineMark[] {
+  const grouped = new Map<string, TimelineMark>();
+  for (const mark of marks) {
+    const key = `${mark.kind}-${mark.t}`;
+    const existing = grouped.get(key);
+    if (!existing) {
+      grouped.set(key, { ...mark });
+    } else if (!existing.title.includes(mark.title)) {
+      existing.title = `${existing.title}; ${mark.title}`;
+    }
+  }
+  return [...grouped.values()];
+}
+
 export function Timeline({
   time,
   tEnd,
@@ -49,9 +63,9 @@ export function Timeline({
       <div className="relative h-1.5 w-full rounded-sm bg-muted">
         <div className="absolute inset-y-0 left-0 rounded-sm bg-primary" style={{ width: pct(time) + "%" }} />
       </div>
-      {marks.map((mark, index) => (
+      {groupMarks(marks).map((mark) => (
         <button
-          key={mark.kind + "-" + mark.t + "-" + index}
+          key={mark.kind + "-" + mark.t}
           type="button"
           aria-label={mark.title}
           className={

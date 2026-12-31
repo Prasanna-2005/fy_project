@@ -1,21 +1,15 @@
-# React + TypeScript + Vite + shadcn/ui
+# Demo frontend
 
-This is a template for a new Vite project with React, TypeScript, and shadcn/ui.
+React + TypeScript + Tailwind UI for the BDTR vs STAR mission replay.
 
-## Adding components
+From this folder:
 
-To add components to your app, run the following command:
-
-```bash
-npx shadcn@latest add button
+```powershell
+npm install
+npm run build
+npm run lint
 ```
 
-This will place the ui components in the `src/components` directory.
+The built files in `dist/` are served by `V2/demo/start.ps1` at http://127.0.0.1:8765.
 
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button"
-```
+Use **Present** for a live walkthrough of the saved seed-7 Both replay. The page never mentions the simulator by name.
