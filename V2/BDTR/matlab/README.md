@@ -35,7 +35,7 @@ plot_results("BDTR");
 - **Changes to Copied V1 Files (no algorithm logic altered):**
   - `V2/BDTR/matlab/move_fleet_step.m`: Removed the `paper_aligned` / `includeTravel` conditional branch (original V1 lines 18–25 and lines 36–39); 5 m/s geometric travel now executes unconditionally.
   - `V2/shared/generators/common_config.m`: Added `cfg.sim.includeTravel = true;  % 5 m/s` at line 167.
-  - `compute_paper_metrics.m`, `overload_params.m`, and `stretched_exec.m` are unchanged from V1.
+  - `overload_params.m` and `stretched_exec.m` are unchanged from V1; comments in `compute_paper_metrics.m` were updated to describe the current metrics.
   - `sim.m` records failure causes and overload activity; `generate_attack_events.m` uses the absolute attack window.
 - **Outcomes & Labels:** Every task finishes in one of three mutually exclusive states (`completionRate + failedRate + unfinishedRate == 1`, asserted per run with tolerance `1e-9`):
   - `completionRate`: `"completed"`

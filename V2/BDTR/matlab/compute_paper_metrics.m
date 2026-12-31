@@ -1,22 +1,27 @@
 function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
-% COMPUTE_PAPER_METRICS  Zeng et al. (IEEE Systems Journal, 2026) Eqs. 5–7.
+% COMPUTE_PAPER_METRICS  BDTR mission resilience metrics, based on
+%   Zeng et al. (IEEE Systems Journal, 2026) Eqs. 5 and 7, with a
+%   completion-time measure for R_time.
 %
-%   R_task  (Eq. 5): (sum Omega + gamma * N_realloc) / denom
-%   R_time  (Eq. 6): 1 - T_recover / (t_end - t_start)
-%            T_recover is time from the first payload failure to a new
-%            swarm-throughput equilibrium AFTER the last failure — not
-%            "time until the last salvaged task completes".
-%   CRI     (Eq. 7): alpha * R_task + (1-alpha) * R_time
-%
-%   throughputRecovery: salvage fraction of the true at-risk set
-%            (tasks queued on a degraded UAV that required the lost
-%            payload). This is in [0, 1]. It is NOT Zeng et al. Fig. 6(b),
-%            which is a do-nothing throughput delta and can exceed 1.
-%
-%   At-risk tasks are recovered by replaying the assignment log up to
-%   each degradation event. This does not depend on whether a method
-%   logs oldUAV = failed UAV (BDTR/RRAM/SROM) or zeros assignedUAV
-%   before logging (Hungarian).
+%   R_task:             priority-weighted completion value plus gamma times
+%                       the number of salvaged at-risk tasks, normalized and
+%                       capped at 1 (Eq. 5).
+%   meanPostCompTime:   priority-weighted mean completion time, clamped to
+%                       [first payload failure, tEnd]; incomplete tasks use tEnd.
+%   R_time:             1 - (meanPostCompTime - tStart) / (tEnd - tStart),
+%                       clamped to [0, 1].
+%   CRI:                alpha * R_task + (1-alpha) * R_time (Eq. 7).
+%   R_time_legacy:      recovery metric 1 - T_recover / deltaT, where T_recover
+%                       is the time from the first payload failure until queues
+%                       leave overload after the last failure.
+%   CRI_legacy:         alpha * R_task + (1-alpha) * R_time_legacy.
+%   throughputRecovery: nSalvaged / nAtRisk (1 if no tasks are at risk).
+%                       At-risk tasks were assigned to a UAV when it lost a
+%                       payload they required; salvaged ones completed.
+%   nAtRisk, nSalvaged: counts of at-risk and salvaged tasks.
+%   T_recover, deltaT:  legacy recovery duration and time from the first
+%                       payload failure to tEnd.
+%   Solver timing is computed separately in sim.m.
 
     if nargin < 4
         tEnd = cfg.sim.tEnd;

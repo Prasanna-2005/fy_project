@@ -1,11 +1,29 @@
 function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
-% COMPUTE_PAPER_METRICS  Extended version for STAR. Mirrors BDTRs
-%   compute_paper_metrics.m and adds:
-%     R_time_strict, CRI_strict  — ignores 'screen' events in equilibrium
-%       so screened tasks remain counted as load until their deadline
-%     R_time_default, CRI_default — standard BDTR-compatible calculation
+% COMPUTE_PAPER_METRICS  STAR mission resilience metrics, based on
+%   Zeng et al. (IEEE Systems Journal, 2026) Eqs. 5 and 7, with a
+%   completion-time measure for R_time.
 %
-%   Zeng et al. (IEEE Systems Journal, 2026) Eqs. 5–7.
+%   R_task:             priority-weighted completion value plus gamma times
+%                       the number of salvaged at-risk tasks, normalized and
+%                       capped at 1 (Eq. 5).
+%   meanPostCompTime:   priority-weighted mean completion time, clamped to
+%                       [first payload failure, tEnd]; incomplete tasks use tEnd.
+%   R_time:             1 - (meanPostCompTime - tStart) / (tEnd - tStart),
+%                       clamped to [0, 1].
+%   CRI:                alpha * R_task + (1-alpha) * R_time (Eq. 7).
+%   R_time_legacy:      recovery metric 1 - T_recover / deltaT, where T_recover
+%                       is the time from the first payload failure until queues
+%                       leave overload after the last failure.
+%   CRI_legacy:         alpha * R_task + (1-alpha) * R_time_legacy.
+%   throughputRecovery: nSalvaged / nAtRisk (1 if no tasks are at risk).
+%                       At-risk tasks were assigned to a UAV when it lost a
+%                       payload they required; salvaged ones completed.
+%   nAtRisk, nSalvaged: counts of at-risk and salvaged tasks.
+%   T_recover, deltaT:  legacy recovery duration and time from the first
+%                       payload failure to tEnd.
+%   R_time_legacy ignores screened tasks being removed from queues;
+%     screened tasks remain counted as load until their deadline.
+%   Solver timing is computed separately in sim.m.
 
     if nargin < 4
         tEnd = cfg.sim.tEnd;
@@ -88,7 +106,8 @@ function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
     pm.CRI = alpha * pm.R_task + (1 - alpha) * pm.R_time;
 
     % =====================================================================
-    % Legacy R_time_legacy & CRI_legacy (queue-threshold heuristic, strict)
+    % Legacy R_time_legacy & CRI_legacy: queue-based recovery after the last failure.
+    % ignoreScreenEvents = true keeps screened tasks counted until their deadline.
     % =====================================================================
     tSS_legacy = detectThroughputEquilibrium(tasks, events, cfg, tEnd, tLastDeg, true);
     T_recover_legacy = min(deltaT, max(0, tSS_legacy - tStart));

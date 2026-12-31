@@ -16,9 +16,7 @@ sp.D_max    = 2;      % max relocation chain depth in Phase B
 sp.W        = 4;      % intra-queue resequencing half-window in Phase C
 sp.m_max    = 3;      % max refinement moves per task; loop cap = m_max * N_K
 
-% ---- Mode & Ablation Flags ----
-sp.initMode       = 'bdtr';    % fixed: initial allocation is always BDTR's greedy rule
-sp.reallocMode    = 'star';    % 'star' or 'bdtr'
+% ---- Ablation Flags ----
 sp.screenScope    = 'all';     % 'all' or 'affected'
 sp.allowDisplace  = true;      % Phase B Pass 2
 sp.enableRefine   = true;      % Phase C

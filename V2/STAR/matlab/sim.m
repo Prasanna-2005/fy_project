@@ -19,14 +19,8 @@ if ~strcmpi(mode, 'star-realloc') && ~strcmpi(mode, 'star')
     error('sim:unknownMode', 'Expected mode "star-realloc", got "%s".', mode);
 end
 mode = 'star-realloc';
-defaultOpts = star_params(struct('initMode', 'bdtr', 'reallocMode', 'star'));
-
-% Merge user overrides (e.g. ablation flags).
-fns = fieldnames(opts);
-for f = 1:numel(fns)
-    defaultOpts.(fns{f}) = opts.(fns{f});
-end
-opts = defaultOpts;
+% Merge user overrides (e.g. ablation flags); unknown options raise an error.
+opts = star_params(opts);
 
 uavs  = makeFleet(cfg);
 tasks = makeTaskSet(cfg);
@@ -84,29 +78,24 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
             events(end+1) = struct('time', t, 'taskIdx', 0, 'oldUAV', 0, 'newUAV', u_fail, ...
                 'trigger', 'degradation', 'reason', degradedCaps{dIdx}); %#ok<AGROW>
 
-            if strcmp(opts.reallocMode, 'star')
-                % STAR reallocation: collect displaced + previously unassigned tasks, then run star_plan
-                prevUAV = [tasks.assignedUAV];
-                [uavs, tasks, U_displaced, evDisp] = starDisplaceInfeasible(uavs, tasks, u_fail, t);
-                events = [events, evDisp]; %#ok<AGROW>
+            % STAR reallocation: collect displaced + previously unassigned tasks, then run star_plan
+            prevUAV = [tasks.assignedUAV];
+            [uavs, tasks, U_displaced, evDisp] = starDisplaceInfeasible(uavs, tasks, u_fail, t);
+            events = [events, evDisp]; %#ok<AGROW>
 
-                U_unassigned = find(strcmp({tasks.status}, 'unassigned') & [tasks.releaseTime] <= t & [tasks.deadline] > t);
-                U_in = unique([U_displaced(:)', U_unassigned(:)']);
+            U_unassigned = find(strcmp({tasks.status}, 'unassigned') & [tasks.releaseTime] <= t & [tasks.deadline] > t);
+            U_in = unique([U_displaced(:)', U_unassigned(:)']);
 
-                [uavs, tasks, ~, pLog] = star_plan(uavs, tasks, U_in, ...
-                    [u_fail], t, cfg, opts, D_dist);
-                solverTimes(end+1) = pLog.elapsed_ms; %#ok<AGROW>
-                totalScreened = totalScreened + pLog.screened_count;
-                totalDisplaced = totalDisplaced + pLog.displaced_count;
-                if opts.traceRefine && ~isempty(pLog.refineTrace)
-                    refineTraces{end+1} = pLog.refineTrace; %#ok<AGROW>
-                end
-
-                events = logStarPlanEvents(events, tasks, prevUAV, pLog, t, false, U_displaced);
-            else
-                [uavs, tasks, evBDTR] = bdtrReallocation(uavs, tasks, u_fail, t, cfg);
-                events = [events, evBDTR]; %#ok<AGROW>
+            [uavs, tasks, ~, pLog] = star_plan(uavs, tasks, U_in, ...
+                [u_fail], t, cfg, opts, D_dist);
+            solverTimes(end+1) = pLog.elapsed_ms; %#ok<AGROW>
+            totalScreened = totalScreened + pLog.screened_count;
+            totalDisplaced = totalDisplaced + pLog.displaced_count;
+            if opts.traceRefine && ~isempty(pLog.refineTrace)
+                refineTraces{end+1} = pLog.refineTrace; %#ok<AGROW>
             end
+
+            events = logStarPlanEvents(events, tasks, prevUAV, pLog, t, U_displaced);
         end
     end
 
@@ -148,7 +137,7 @@ end
 
 %% ======================= STAR EVENT LOGGING =======================
 
-function events = logStarPlanEvents(events, tasks, prevUAV, pLog, t, isInitial, displacedFromFail)
+function events = logStarPlanEvents(events, tasks, prevUAV, pLog, t, displacedFromFail)
 screenedIds = [];
 if isfield(pLog, 'screened') && ~isempty(pLog.screened)
     screenedIds = [pLog.screened.taskIdx];
@@ -168,22 +157,14 @@ for k = 1:numel(tasks)
     newU = tasks(k).assignedUAV;
     wasScreened = any(screenedIds == k);
 
-    if isInitial
-        if newU > 0
-            events(end+1) = struct('time', t, 'taskIdx', k, ...
-                'oldUAV', 0, 'newUAV', newU, ...
-                'trigger', 'initial', 'reason', 'STAR-Initial'); %#ok<AGROW>
-        end
-    else
-        if newU > 0 && (newU ~= oldU || wasScreened)
-            events(end+1) = struct('time', t, 'taskIdx', k, ...
-                'oldUAV', oldU, 'newUAV', newU, ...
-                'trigger', 'reactive', 'reason', 'STAR-Realloc'); %#ok<AGROW>
-        elseif newU == 0 && oldU > 0 && ~wasScreened && ~any(displacedFromFail == k)
-            events(end+1) = struct('time', t, 'taskIdx', k, ...
-                'oldUAV', oldU, 'newUAV', 0, ...
-                'trigger', 'reactive', 'reason', 'STAR-Displace'); %#ok<AGROW>
-        end
+    if newU > 0 && (newU ~= oldU || wasScreened)
+        events(end+1) = struct('time', t, 'taskIdx', k, ...
+            'oldUAV', oldU, 'newUAV', newU, ...
+            'trigger', 'reactive', 'reason', 'STAR-Realloc'); %#ok<AGROW>
+    elseif newU == 0 && oldU > 0 && ~wasScreened && ~any(displacedFromFail == k)
+        events(end+1) = struct('time', t, 'taskIdx', k, ...
+            'oldUAV', oldU, 'newUAV', 0, ...
+            'trigger', 'reactive', 'reason', 'STAR-Displace'); %#ok<AGROW>
     end
 end
 end
@@ -302,123 +283,6 @@ else
     end
     evRel(end+1) = struct('time', t, 'taskIdx', k, 'oldUAV', 0, 'newUAV', u_target, ...
         'trigger', 'reactive', 'reason', 'BDTR-MidwayRelease'); %#ok<AGROW>
-end
-end
-
-function [uavs, tasks, evBDTR] = bdtrReallocation(uavs, tasks, u_fail, t, ~)
-evBDTR = struct('time', {}, 'taskIdx', {}, 'oldUAV', {}, 'newUAV', {}, 'trigger', {}, 'reason', {});
-
-q_fail = uavs(u_fail).queue;
-k_invalid = [];
-for idx = 1:numel(q_fail)
-    k = q_fail(idx);
-    if ~isFeasible(tasks(k).requiredCap, uavs(u_fail).capabilities)
-        k_invalid(end+1) = k; %#ok<AGROW>
-    end
-end
-
-if ~isempty(k_invalid)
-    priK = [tasks(k_invalid).priority];
-    [~, ordK] = sortrows([-priK(:), k_invalid(:)]);
-    k_invalid = k_invalid(ordK);
-
-    uavs(u_fail).queue = setdiff(uavs(u_fail).queue, k_invalid, 'stable');
-    if ismember(uavs(u_fail).assignedTask, k_invalid)
-        tasks(uavs(u_fail).assignedTask).arrivalTime = NaN;
-        if ~isempty(uavs(u_fail).queue)
-            uavs(u_fail).assignedTask = uavs(u_fail).queue(1);
-        else
-            uavs(u_fail).assignedTask = 0;
-        end
-    end
-
-    for idx = 1:numel(k_invalid)
-        k = k_invalid(idx);
-        tasks(k).arrivalTime = NaN;
-        req = tasks(k).requiredCap;
-        u_cand = [];
-        for u = 1:numel(uavs)
-            if isFeasible(req, uavs(u).capabilities)
-                u_cand(end+1) = u; %#ok<AGROW>
-            end
-        end
-        if ~isempty(u_cand)
-            loads = arrayfun(@(u) numel(u.queue), uavs(u_cand));
-            minLoad = min(loads);
-            candMin = u_cand(loads == minLoad);
-            u_target = min(candMin);
-
-            uavs(u_target).queue(end+1) = k;
-            tasks(k).assignedUAV = u_target;
-            tasks(k).status = 'assigned';
-            tasks(k).atriskReason = '';
-            if uavs(u_target).assignedTask == 0
-                uavs(u_target).assignedTask = k;
-            end
-            evBDTR(end+1) = struct('time', t, 'taskIdx', k, 'oldUAV', u_fail, 'newUAV', u_target, ...
-                'trigger', 'reactive', 'reason', 'BDTR-Phase1-Offload'); %#ok<AGROW>
-        else
-            tasks(k).assignedUAV = 0;
-            tasks(k).status = 'atrisk';
-            tasks(k).atriskReason = 'Capability';
-        end
-    end
-end
-
-u_donor = setdiff(1:numel(uavs), u_fail);
-
-while true
-    if isempty(u_donor)
-        break;
-    end
-
-    donor_loads = arrayfun(@(u) numel(u.queue), uavs(u_donor));
-    maxLoad = max(donor_loads);
-    candMax = u_donor(donor_loads == maxLoad);
-    u_d = min(candMax);
-
-    loadDiff = numel(uavs(u_d).queue) - numel(uavs(u_fail).queue);
-    if loadDiff <= 1
-        break;
-    end
-
-    candTasks = uavs(u_d).queue;
-    swappable = [];
-    for qIdx = candTasks
-        if isFeasible(tasks(qIdx).requiredCap, uavs(u_fail).capabilities)
-            if qIdx == uavs(u_d).assignedTask && ~isnan(tasks(qIdx).arrivalTime) && (t - tasks(qIdx).arrivalTime) > 0
-                continue;
-            end
-            swappable(end+1) = qIdx; %#ok<AGROW>
-        end
-    end
-
-    if ~isempty(swappable)
-        k_star = swappable(1);
-
-        uavs(u_d).queue = uavs(u_d).queue(uavs(u_d).queue ~= k_star);
-        if uavs(u_d).assignedTask == k_star
-            if ~isempty(uavs(u_d).queue)
-                uavs(u_d).assignedTask = uavs(u_d).queue(1);
-            else
-                uavs(u_d).assignedTask = 0;
-            end
-        end
-
-        uavs(u_fail).queue(end+1) = k_star;
-        if uavs(u_fail).assignedTask == 0
-            uavs(u_fail).assignedTask = k_star;
-        end
-        tasks(k_star).assignedUAV = u_fail;
-        tasks(k_star).status = 'assigned';
-        tasks(k_star).atriskReason = '';
-        tasks(k_star).arrivalTime = NaN;
-
-        evBDTR(end+1) = struct('time', t, 'taskIdx', k_star, 'oldUAV', u_d, 'newUAV', u_fail, ...
-            'trigger', 'reactive', 'reason', 'BDTR-Phase2-PullBack'); %#ok<AGROW>
-    else
-        u_donor = setdiff(u_donor, u_d);
-    end
 end
 end
 
