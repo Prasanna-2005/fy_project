@@ -6,7 +6,7 @@ function make_star_plots(mode, outPlotDir)
 %   for both STAR and BDTR without altering V2/shared/ or other existing plots).
 %
 %   Optional outPlotDir: write to another folder (default V2/STAR/plots).
-%   The column CRI is our own 50/50 completion-timeliness score, not the paper's Eq. 7.
+%   R_task, R_time and CRI are the BDTR paper's Eqs. 5-7 (V2/shared/metrics/README.md).
 %
 %   "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
 %   required payload could finish the task if it had nothing else to do, flying straight from
@@ -245,7 +245,7 @@ end
 function files = plotFig3MCMetrics(T, cfgExp, outDir, algoStr)
 % Monte Carlo means +/- 95% CI: completion, completion over feasible tasks
 % (V2/shared/metrics/classify_failures.m),
-% deadline-miss rate, and (secondary) CRI.
+% deadline-miss rate, and the BDTR paper's R_task, R_time and CRI.
 zVal      = cfgExp.plotting.mcSummary.zValue;
 scenarios = cfgExp.scenarios.names;
 nSc       = numel(scenarios);
@@ -256,7 +256,8 @@ data  = [T.completionRate, T.completionRateFeasible, T.nDeadlineMiss ./ total];
 labels = {'Completion rate', 'Completion over feasible tasks', 'Deadline-miss rate (lower is better)'};
 
 means = zeros(3, nSc); cis = zeros(3, nSc);
-criM = zeros(1, nSc); criCI = zeros(1, nSc);
+resMetrics = {'R_task', 'R_time', 'CRI'};  % BDTR paper, Eqs. 5-7
+resM = zeros(3, nSc); resCI = zeros(3, nSc);
 for si = 1:nSc
     sc = scenarios{si};
     mask = strcmpi(T.scenario, sc) & strcmpi(T.strategy_code, cfgExp.montecarlo.strategyCode) & ...
@@ -268,15 +269,17 @@ for si = 1:nSc
         cis(mi, si) = zVal * std(v) / sqrt(numel(v));
         fprintf('  %s fig3 %-6s metric %d: %.2f +/- %.2f\n', algoStr, sc, mi, means(mi, si), cis(mi, si));
     end
-    v = T.CRI(mask);
-    criM(si) = mean(v);
-    criCI(si) = zVal * std(v) / sqrt(numel(v));
+    for mi = 1:3
+        v = T.(resMetrics{mi})(mask);
+        resM(mi, si) = mean(v);
+        resCI(mi, si) = zVal * std(v) / sqrt(numel(v));
+    end
 end
 
 hFig = figure('Name', [algoStr ' Figure 3: Monte Carlo Completion and Deadline Misses'], 'Color', 'w', ...
-    'Visible', 'off', 'Position', [100, 100, 1200, 540]);
+    'Visible', 'off', 'Position', [100, 100, 1450, 540]);
 try hFig.Theme = 'light'; catch, end
-tl = tiledlayout(hFig, 1, 4, 'Padding', 'compact', 'TileSpacing', 'compact');
+tl = tiledlayout(hFig, 1, 5, 'Padding', 'compact', 'TileSpacing', 'compact');
 colors = {[0.18, 0.48, 0.72], [0.82, 0.36, 0.18]};
 offsets = [-0.19, 0.19];
 
@@ -301,20 +304,25 @@ ylabel(ax, 'Share of tasks (%)', 'FontWeight', 'bold');
 title(ax, 'Task outcomes', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
 grid(ax, 'on'); ax.Layer = 'top'; styleCleanAxes(ax);
 
-ax2 = nexttile(tl, 4);
+ax2 = nexttile(tl, 4, [1, 2]);
 hold(ax2, 'on');
 for si = 1:nSc
-    bar(ax2, si, criM(si), 0.6, 'FaceColor', colors{si}, 'EdgeColor', 'none');
-    errorbar(ax2, si, criM(si), criCI(si), 'k', 'LineStyle', 'none', 'LineWidth', 1.3, 'CapSize', 8);
-    text(ax2, si, criM(si) + criCI(si) + 0.02, sprintf('%.3f', criM(si)), ...
-        'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
-        'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0]);
+    x = (1:3) + offsets(si);
+    bar(ax2, x, resM(:, si), 0.34, 'FaceColor', colors{si}, 'EdgeColor', 'none');
+    errorbar(ax2, x, resM(:, si), resCI(:, si), 'k', 'LineStyle', 'none', 'LineWidth', 1.3, 'CapSize', 8);
+    for mi = 1:3
+        text(ax2, x(mi), resM(mi, si) + resCI(mi, si) + 0.02, sprintf('%.3f', resM(mi, si)), ...
+            'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', ...
+            'FontSize', 10, 'FontWeight', 'bold', 'Color', [0 0 0]);
+    end
 end
-scLabels = cellfun(@(s) cfgExp.scenarios.(s).label, scenarios, 'UniformOutput', false);
-set(ax2, 'XTick', 1:nSc, 'XTickLabel', scLabels, 'FontSize', 10.5, 'FontWeight', 'bold');
-xlim(ax2, [0.5, nSc + 0.5]); ylim(ax2, [0, 1.1]); yticks(ax2, 0:0.2:1);
-ylabel(ax2, 'Completion-timeliness score (higher is better)', 'FontWeight', 'bold');
-title(ax2, 'Secondary score', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+set(ax2, 'XTick', 1:3, 'XTickLabel', {}, 'FontSize', 10.5, 'FontWeight', 'bold');
+% Drawn as text because the exported CRI tick label came out garbled.
+text(ax2, 1:3, -0.025 * ones(1, 3), {'R_{task}', 'R_{time}', 'CRI'}, 'HorizontalAlignment', 'center', ...
+    'VerticalAlignment', 'top', 'FontSize', 10.5, 'FontWeight', 'bold', 'Color', [0 0 0]);
+xlim(ax2, [0.5, 3.5]); ylim(ax2, [0, 1.1]); yticks(ax2, 0:0.2:1);
+ylabel(ax2, 'Score (higher is better)', 'FontWeight', 'bold');
+title(ax2, 'Resilience metrics (BDTR paper, Eqs. 5-7)', 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
 grid(ax2, 'on'); ax2.Layer = 'top'; styleCleanAxes(ax2);
 
 title(tl, sprintf('%s — Monte Carlo Completion and Deadline Misses', algoStr), ...
@@ -328,7 +336,7 @@ lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.6 0.6 0.6];
 files = saveFigurePng(hFig, outDir, 'fig3_mc_metrics', cfgExp.plotting.dpi);
 end
 
-%% ======================= FIG 4: COMPLETION-TIMELINESS VS ATTACK =======================
+%% ======================= FIG 4: CRI VS ATTACK =======================
 function files = plotFig4CriVsAttack(T, cfgExp, outDir)
 scenarios   = cfgExp.scenarios.names;
 stratLabels = {cfgExp.strategies.label};
@@ -352,16 +360,17 @@ for si = 1:nSc
     end
 end
 
-hFig = figure('Name', 'STAR Figure 4: Completion-Timeliness Score vs Payload Slots Lost', 'Color', 'w', ...
+hFig = figure('Name', 'STAR Figure 4: CRI vs Payload Slots Lost', 'Color', 'w', ...
     'Visible', 'off', 'Position', [80, 80, 1220, 560]);
 try hFig.Theme = 'light'; catch, end
 tl = tiledlayout(hFig, 1, nSc, 'Padding', 'compact', 'TileSpacing', 'compact');
-title(tl, 'STAR — Completion-timeliness score decreases as more payload slots are lost (Random, Balanced, Direct; mean ± 95% CI, 30 seeds)', ...
+title(tl, 'STAR — Combined resilience index (CRI, Eq. 7) by payload slots lost (mean ± 95% CI, 30 seeds)', ...
     'FontSize', 13, 'FontWeight', 'bold', 'Color', [0 0 0], 'Interpreter', 'none');
 
 colors  = {[0.18, 0.48, 0.72], [0.18, 0.58, 0.42], [0.82, 0.36, 0.18]};
 markers = {'o', 's', '^'};
 dodges  = {[-0.08, 0, 0.08], [-0.16, 0, 0.16]};
+yLims = [floor(20 * min(means(:) - cis(:))) / 20, ceil(20 * max(means(:) + cis(:))) / 20 + 0.05];
 
 for si = 1:nSc
     sc = scenarios{si}; scDef = cfgExp.scenarios.(sc); slots = cfgExp.attack.realisedSlots.(sc);
@@ -377,11 +386,11 @@ for si = 1:nSc
     for ci = 1:nC
         xTickLabels{ci} = sprintf('%d\\newline(%.2f)', slots(ci), strengths(ci));
     end
-    set(ax, 'XTick', slots, 'XTickLabel', xTickLabels, 'YTick', 0.4:0.05:0.85, 'FontSize', 10.5, 'FontWeight', 'bold');
+    set(ax, 'XTick', slots, 'XTickLabel', xTickLabels, 'YTick', 0:0.05:1.5, 'FontSize', 10.5, 'FontWeight', 'bold');
     xlim(ax, [min(slots) - 0.65, max(slots) + 0.65]);
-    ylim(ax, [0.4, 0.87]);
+    ylim(ax, yLims);
     xlabel(ax, 'Payload slots lost (interruption strength)', 'FontWeight', 'bold');
-    if si == 1; ylabel(ax, 'Completion-timeliness score (higher is better)', 'FontWeight', 'bold'); end
+    if si == 1; ylabel(ax, 'CRI, Eq. 7 (higher is better)', 'FontWeight', 'bold'); end
     title(ax, sprintf('%s (%d UAVs, %d tasks)', scDef.label, scDef.nUAV, scDef.nTasks), ...
         'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
     lg = legend(ax, 'Location', 'northeast', 'Box', 'on', 'FontSize', 9.5);
@@ -390,7 +399,7 @@ for si = 1:nSc
     styleCleanAxes(ax);
 end
 
-files = saveFigurePng(hFig, outDir, 'fig4_completion_timeliness_vs_attack', cfgExp.plotting.dpi);
+files = saveFigurePng(hFig, outDir, 'fig4_cri_vs_attack', cfgExp.plotting.dpi);
 end
 
 %% ======================= FIG 5: STAR ABLATIONS =======================

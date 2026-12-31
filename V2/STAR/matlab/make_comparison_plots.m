@@ -1,5 +1,5 @@
 function make_comparison_plots()
-% MAKE_COMPARISON_PLOTS  Generate 4 comparison figures (300 DPI PNG + FIG)
+% MAKE_COMPARISON_PLOTS  Generate 5 comparison figures (300 DPI PNG + FIG)
 %   comparing BDTR vs. STAR in V2/comparison_plots/.
 %   Reads only from precomputed CSVs (BDTR/results, STAR/results).
 %   Impossible tasks use the shared data-only definition in V2/shared/metrics/classify_failures.m.
@@ -36,6 +36,7 @@ files = [files, makeComp1CompletionRate(TbM, TsM, cfgExp, colBdtr, colStar, outD
 files = [files, makeComp2AttackTrends(TbA, TsA, cfgExp, colBdtr, colStar, outDir)];
 files = [files, makeComp3FeasibleCompletion(TbA, TsA, TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
 files = [files, makeComp4FailureCauses(TbA, TsA, TbM, TsM, cfgExp, outDir)];
+files = [files, makeComp5Resilience(TbA, TsA, TbM, TsM, cfgExp, colBdtr, colStar, outDir)];
 
 fprintf('\n====================================================================================\n');
 fprintf('  MAKE_COMPARISON_PLOTS COMPLETE (%d files written to %s)\n', numel(files), outDir);
@@ -155,7 +156,6 @@ for si = 1:numel(scenarios)
 
         mB = zeros(1, 3); eB = zeros(1, 3);
         mS = zeros(1, 3); eS = zeros(1, 3);
-        criB = zeros(1, 3); criS = zeros(1, 3);
 
         for ci = 1:3
             mask = strcmpi(TsA.scenario, sc) & strcmpi(TsA.strategy_code, stratCodes{ri}) & ...
@@ -164,8 +164,6 @@ for si = 1:numel(scenarios)
             vS = TsA.completionRate(mask) * 100;
             mB(ci) = mean(vB); eB(ci) = tCrit * std(vB) / sqrt(nReps);
             mS(ci) = mean(vS); eS(ci) = tCrit * std(vS) / sqrt(nReps);
-            criB(ci) = mean(TbA.CRI(mask));
-            criS(ci) = mean(TsA.CRI(mask));
         end
 
         hB = errorbar(ax, strengths, mB, eB, '--o', 'Color', colBdtr, 'LineWidth', 1.9, ...
@@ -448,4 +446,58 @@ for k = 1:3
     end
     base = base + sB(k);
 end
+end
+
+%% ================= COMP 5: RESILIENCE METRICS (BDTR PAPER, EQS. 5-7) =================
+function files = makeComp5Resilience(TbA, TsA, TbM, TsM, cfgExp, colBdtr, colStar, outDir)
+% Means with 95% CI. Attack runs are first averaged over the 9 cases of each seed.
+scenarios = cfgExp.scenarios.names;
+metrics = {'R_task', 'R_time', 'CRI'};
+labels = {'R_{task} (Eq. 5)', 'R_{time} (Eq. 6)', 'CRI (Eq. 7)'};
+T_CRIT_DF29 = 2.04523;
+sets = {TbM, TsM, cfgExp.plotting.mcSummary.zValue; TbA, TsA, T_CRIT_DF29};
+xBase = [1, 2, 3, 4.6, 5.6, 6.6];
+cols = {colBdtr, colStar};
+
+hFig = figure('Name', 'Comparison 5: Resilience Metrics (BDTR vs STAR)', 'Color', 'w', ...
+    'Visible', 'off', 'Position', [60, 60, 1320, 540]);
+try hFig.Theme = 'light'; catch, end
+tl = tiledlayout(hFig, 1, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
+title(tl, 'Resilience Metrics from the BDTR Paper: BDTR vs. STAR (mean ± 95% CI)', ...
+    'FontSize', 14, 'FontWeight', 'bold', 'Color', [0 0 0]);
+hLeg = gobjects(1, 2);
+for si = 1:numel(scenarios)
+    sc = scenarios{si};
+    ax = nexttile(tl, si);
+    hold(ax, 'on');
+    for e = 1:2
+        for k = 1:2
+            T = sets{e, k};
+            T = T(strcmpi(T.scenario, sc), :);
+            for mi = 1:3
+                v = splitapply(@mean, T.(metrics{mi}), findgroups(T.seed));
+                x = xBase(3 * (e - 1) + mi) + (k - 1.5) * 0.40;
+                ci = sets{e, 3} * std(v) / sqrt(numel(v));
+                hb = bar(ax, x, mean(v), 0.38, 'FaceColor', cols{k}, 'EdgeColor', 'none');
+                errorbar(ax, x, mean(v), ci, 'k', 'LineStyle', 'none', 'LineWidth', 1.1, 'CapSize', 5);
+                text(ax, x, mean(v) + ci + 0.012, sprintf('%.3f', mean(v)), 'HorizontalAlignment', 'center', ...
+                    'VerticalAlignment', 'bottom', 'FontSize', 8.5, 'FontWeight', 'bold', 'Color', 0.8 * cols{k});
+                hLeg(k) = hb;
+            end
+        end
+    end
+    xline(ax, 3.8, ':', 'Color', [0.4 0.4 0.4], 'LineWidth', 1.2);
+    text(ax, 2, 1.12, 'Monte Carlo (300 seeds)', 'HorizontalAlignment', 'center', 'FontSize', 10.5, 'FontWeight', 'bold');
+    text(ax, 5.6, 1.12, 'Attack (30 seeds, 9 cases)', 'HorizontalAlignment', 'center', 'FontSize', 10.5, 'FontWeight', 'bold');
+    set(ax, 'XTick', xBase, 'XTickLabel', [labels, labels], 'FontSize', 9.5, 'FontWeight', 'bold');
+    xlim(ax, [0.4, 7.2]); ylim(ax, [0, 1.18]); yticks(ax, 0:0.2:1);
+    ylabel(ax, 'Score (higher is better)', 'FontWeight', 'bold');
+    title(ax, cfgExp.scenarios.(sc).label, 'FontSize', 12, 'FontWeight', 'bold', 'Color', [0 0 0]);
+    grid(ax, 'on'); ax.Layer = 'top';
+    styleCleanAxes(ax);
+end
+lg = legend(hLeg, {'BDTR', 'STAR'}, 'Orientation', 'horizontal', 'FontSize', 11, 'FontWeight', 'bold', 'Box', 'on');
+lg.Layout.Tile = 'south';
+lg.Color = [1 1 1]; lg.TextColor = [0 0 0]; lg.EdgeColor = [0.65 0.65 0.65];
+files = saveFigureBoth(hFig, outDir, 'comp5_resilience_metrics', 300);
 end
