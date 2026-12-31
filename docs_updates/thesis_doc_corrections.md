@@ -81,8 +81,9 @@ Replace the p-value columns of Table 10 with this table. The completion changes 
 >
 > Tests are paired Wilcoxon signed-rank tests. The six cases that share a seed also share the same tasks, so they are averaged first, giving 30 values per test. P-values are Holm-corrected over all eight tests.
 
-Replace takeaways 2 and 3 with:
+Replace takeaways 1 to 3 with:
 
+> 1. Fleet-wide screening (A7) is the largest contributor: removing it costs 2.99 pp in Small and 2.47 pp in Large (Holm-corrected p below 0.0001 in both).
 > 2. Phase C refinement (A5) gives a small significant gain in both scenarios. Relocation chains (A3) help in Large (+1.00 pp) but have no significant effect in Small.
 > 3. Priority displacement (A4) has no significant effect on completion in either scenario. It is kept as a design choice, not because the results show a benefit.
 
@@ -93,6 +94,8 @@ Replace "This confirms that STAR's advantage comes from its deadline- and slack-
 > STAR's advantage does not depend on which of these two starting orders is used.
 >
 > A further test replaced each payload failure with a harmless one, so both methods were triggered at the usual times but lost nothing. STAR still led by 15.44 pp (Small) and 16.87 pp (Large), compared with 13.00 pp and 17.74 pp under real failures. Most of STAR's advantage therefore comes from deadline-aware replanning at the failure times, not from recovering the lost payload itself.
+
+In Section 1, replace "solves this recovery problem directly while keeping" with "replans the whole fleet's queues with deadlines in mind whenever a payload fails, while keeping".
 
 In Section 11, change "isolating recovery performance" to "so the two methods differ only in replanning".
 
