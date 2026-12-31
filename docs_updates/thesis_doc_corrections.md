@@ -1,0 +1,129 @@
+# Corrections for the BDTR and STAR documents
+
+Each item says where to paste the text. The headline completion numbers do not change. Of 240 table values checked against the result CSVs, 238 match; the other two are rounding (item 9).
+
+## BDTR document
+
+### 1. Section 4: starting rule
+
+Replace "This guarantees that any performance difference between BDTR and STAR comes strictly from how they recover after payload failures." with:
+
+> Both methods therefore differ only in what they do when a payload failure triggers replanning.
+
+Replace "This is the published BDTR rule and the default for all main experiments." with:
+
+> This is the default for all main experiments. The BDTR paper does not state how tasks are first assigned, so this order is our choice.
+
+### 2. Section 6: our reading of the algorithm
+
+Add at the end of Section 6.2:
+
+> The paper leaves some details open. We sort invalidated tasks by priority, take the first compatible waiting task as the "optimal" task, and never pull back a task that is already being executed. The last rule is our addition.
+
+### 3. Section 9.2: metric names
+
+Replace the names in Table 5, and wherever they appear in result tables:
+
+| Old name | New name | CSV column |
+|---|---|---|
+| Task Resilience (R_task) | Priority-weighted completion (with salvage bonus) | `R_task` |
+| Post-Failure Completion-Time Resilience (R_time) | Post-failure completion-time score | `R_time` |
+| Composite Resilience Index (CRI) | Completion-timeliness score | `CRI` |
+
+Remove the "[1]" citations from these rows and add:
+
+> These three scores are our own. They are inspired by Eqs. 5–7 of the BDTR paper but are not the same. The paper's exact equations are reported separately.
+
+### 4. New section: Differences from the BDTR paper's setup
+
+> | Item | BDTR paper | This project | Reason |
+> |---|---|---|---|
+> | Travel | Left out of the experiments | 5 m/s straight-line flight | Travel decides whether a moved task can still be finished |
+> | Deadlines | In the model (constraint C3), but none described in the experiments | Every task has a hard deadline | Late recovery should count as failure |
+> | Mission length | Not stated | 680 s | Longer than the latest possible deadline, so no task is cut off by the end |
+> | Task release | No staggered release described | 40% at the start, the rest over 0–225 s | Tasks arrive during the mission |
+> | Failure times | About 15, 25, 35 and 45 s | Random within 67.5–270 s | Failures happen while tasks are active |
+> | Attack strength | 20%, 30%, 40% | 40%, 55%, 70% in the main results; 20%, 30%, 40% in a separate study | Harder cases. No reason for these exact values was recorded |
+> | Metrics | Eqs. 5–7 | Raw completion first; our own scores second; Eqs. 5–7 in a separate study | Eqs. 5–7 do not include deadlines or travel |
+> | Baselines | RRAM and SROM | BDTR only | RRAM and SROM are not implemented here |
+>
+> Because of these differences, our BDTR results should not be compared directly with the numbers in the paper.
+
+### 5. New subsection: the paper's exact metrics
+
+> Eqs. 5–7 were computed as printed. The paper does not define the maximum task rate, the time window or when throughput is "steady". We use the number of tasks, the time from the first failure to 680 s, and 10 s without change.
+>
+> | Data | R_task (BDTR / STAR) | R_time (BDTR / STAR) | CRI (BDTR / STAR) |
+> |---|---:|---:|---:|
+> | Monte Carlo Small | 0.728 / 0.893 | 0.869 / 0.873 | 0.798 / 0.883 |
+> | Monte Carlo Large | 0.757 / 0.974 | 0.801 / 0.786 | 0.779 / 0.880 |
+> | Attack Small | 0.689 / 0.827 | 0.869 / 0.868 | 0.779 / 0.847 |
+> | Attack Large | 0.707 / 0.889 | 0.794 / 0.778 | 0.751 / 0.834 |
+>
+> STAR is better on R_task and CRI. On R_time it is slightly worse in Large. These metrics fit our setup poorly: R_task can exceed 1, and throughput also falls when tasks expire or a drone finishes early. Raw completion is therefore the headline metric.
+
+### 6. Section 2.4: deadline rule
+
+> In each 1 s tick, the deadline check runs before drones move and complete work. A task must therefore finish on a tick strictly before its deadline. Allowing a finish on the deadline tick itself changes Monte Carlo completion by at most 0.06 percentage points for either method.
+
+## STAR document
+
+### 7. Section 9: ablation statistics
+
+Replace the p-value columns of Table 10 with this table. The completion changes are the same as before.
+
+> | Removed component | Small, pp [95% CI] | Holm p | Large, pp [95% CI] | Holm p |
+> |---|---:|---:|---:|---:|
+> | A7: fleet-wide screening | −2.99 [−3.69, −2.28] | 1.7e-5 | −2.47 [−2.85, −2.10] | 1.4e-5 |
+> | A5: Phase C refinement | −0.67 [−1.14, −0.21] | 0.027 | −1.29 [−1.55, −1.03] | 2.3e-5 |
+> | A3: relocation chains | −0.17 [−0.69, +0.36] | 0.91 (n.s.) | −1.00 [−1.29, −0.71] | 4.4e-5 |
+> | A4: priority displacement | +0.08 [−0.24, +0.39] | 0.94 (n.s.) | −0.04 [−0.19, +0.10] | 0.91 (n.s.) |
+>
+> Tests are paired Wilcoxon signed-rank tests. The six cases that share a seed also share the same tasks, so they are averaged first, giving 30 values per test. P-values are Holm-corrected over all eight tests.
+
+Replace takeaways 2 and 3 with:
+
+> 2. Phase C refinement (A5) gives a small significant gain in both scenarios. Relocation chains (A3) help in Large (+1.00 pp) but have no significant effect in Small.
+> 3. Priority displacement (A4) has no significant effect on completion in either scenario. It is kept as a design choice, not because the results show a benefit.
+
+### 8. Section 10: conclusion
+
+Replace "This confirms that STAR's advantage comes from its deadline- and slack-aware recovery, not from the starting rule." with:
+
+> STAR's advantage does not depend on which of these two starting orders is used.
+>
+> A further test replaced each payload failure with a harmless one, so both methods were triggered at the usual times but lost nothing. STAR still led by 15.44 pp (Small) and 16.87 pp (Large), compared with 13.00 pp and 17.74 pp under real failures. Most of STAR's advantage therefore comes from deadline-aware replanning at the failure times, not from recovering the lost payload itself.
+
+In Section 11, change "isolating recovery performance" to "so the two methods differ only in replanning".
+
+### 9. Small corrections
+
+- Table 7: Balanced 0.40 is +18.06 (not +18.05), and Direct 0.40 is +10.06 (not +10.05).
+- Table 5: delete the `star_helpers.m` row. The file has been removed.
+- Cover page and Section 1 (both documents): the branch is no longer `demo-ui`.
+- Sections 8 and 9: use the metric names from item 3.
+
+### 10. Section 3.6: Phase C overload term (no change needed)
+
+Eq. 9 is correct. The receiving drone's overload grows by 1 if it is already at or above the limit, and the giving drone's overload falls by 1 if it is above the limit. This is exactly how L2 in Eq. 11 changes when one task moves. If you want to make it clearer, add:
+
+> The two indicators in Eq. 9 give the exact change in L2 for a one-task move.
+
+### 11. Section 12: new limitations
+
+> 5. Design seeds: components A1, A2 and A6 were removed after ablations on attack seeds 1–30, so the attack results are partly in-sample. On 100 seeds not used in development (2001–2100), the margins were +12.84 pp (Small) and +17.51 pp (Large), close to the main results.
+> 6. Parameters: we have no record of how μ, τ̄ and λ_m were chosen, and no sensitivity study.
+> 7. Baselines: STAR is compared only with BDTR, which ignores deadlines. A deadline-aware baseline is needed to show how much of the gain comes from STAR's specific design.
+
+### 12. New results: the paper's attack strengths
+
+> | Case | 20% (BDTR / STAR) | 30% (BDTR / STAR) | 40% (BDTR / STAR) |
+> |---|---:|---:|---:|
+> | Small Random | 77.12 / 88.92 | same runs as 20% | 73.67 / 88.75 |
+> | Small Balanced | 75.25 / 88.29 | same runs as 20% | 72.92 / 87.00 |
+> | Small Direct | 75.12 / 87.04 | same runs as 20% | 70.75 / 79.58 |
+> | Large Random | 77.61 / 95.36 | 76.11 / 95.50 | 73.72 / 93.19 |
+> | Large Balanced | 77.97 / 94.83 | 76.03 / 94.28 | 74.06 / 92.11 |
+> | Large Direct | 78.44 / 94.58 | 74.75 / 87.67 | 68.53 / 78.58 |
+>
+> Completion in %, 30 paired seeds. All differences are significant (Wilcoxon, Holm-corrected over 27 cells, p = 4.4e-5). In Small, 20% and 30% both mean two lost payload slots, so they are one condition.
