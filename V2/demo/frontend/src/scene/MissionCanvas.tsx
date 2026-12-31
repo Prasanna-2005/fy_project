@@ -71,20 +71,50 @@ function uavState(run: RunLog | null, scenario: Scenario, index: number, time: n
 
 function FitCamera() {
   const { camera, size } = useThree();
+  const controls = useThree((state) => state.controls) as unknown as
+    | { target: THREE.Vector3; update: () => void }
+    | null;
   useEffect(() => {
-    // Slightly elevated three-quarter view that frames the whole 100 x 100 map.
+    const cam = camera as THREE.PerspectiveCamera;
+    const target = new THREE.Vector3(50, 0, 50);
+    // Viewing direction depends only on the pane aspect, so linked Both-mode panes agree.
+    // Narrow panes (Both mode) use a near top-down view so the map uses the pane height;
+    // wide panes keep the three-quarter view.
     const aspect = size.width / Math.max(1, size.height);
-    if (aspect < 1.15) {
-      // Narrow panes (Both mode): near top-down view so the map uses the pane height.
-      const pull = Math.min(2.0, 1.0 / Math.max(0.4, aspect));
-      camera.position.set(50, 128 * pull, 50 + 22 * pull);
-      camera.lookAt(50, 0, 50);
-    } else {
-      camera.position.set(50, 92, 107);
-      camera.lookAt(50, 0, 47);
+    const dir = (aspect < 1.15 ? new THREE.Vector3(0, 1, 0.17) : new THREE.Vector3(0, 0.8, 0.6)).normalize();
+    const corners: THREE.Vector3[] = [];
+    for (const x of [-2, 102]) for (const z of [-2, 102]) for (const y of [0, 15]) corners.push(new THREE.Vector3(x, y, z));
+    const margin = 0.97;
+    const probe = cam.clone();
+    const fits = (dist: number) => {
+      probe.aspect = size.width / Math.max(1, size.height);
+      probe.position.copy(target).addScaledVector(dir, dist);
+      probe.lookAt(target);
+      probe.updateProjectionMatrix();
+      probe.updateMatrixWorld(true);
+      for (const c of corners) {
+        const p = c.clone().project(probe);
+        if (Math.abs(p.x) > margin || Math.abs(p.y) > margin || p.z > 1) return false;
+      }
+      return true;
+    };
+    let lo = 20;
+    let hi = 900;
+    for (let k = 0; k < 40; k += 1) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) hi = mid;
+      else lo = mid;
     }
-    camera.updateProjectionMatrix();
-  }, [camera, size.width, size.height]);
+    // eslint-disable-next-line react-hooks/immutability -- three.js camera is an imperative object
+    cam.aspect = size.width / Math.max(1, size.height);
+    cam.position.copy(target).addScaledVector(dir, hi);
+    cam.lookAt(target);
+    cam.updateProjectionMatrix();
+    if (controls) {
+      controls.target.copy(target);
+      controls.update();
+    }
+  }, [camera, controls, size.width, size.height]);
   return null;
 }
 
@@ -129,7 +159,7 @@ function CameraRig({
     }
   });
 
-  return <OrbitControls ref={controls} enableDamping dampingFactor={0.08} makeDefault target={[50, 0, 47]} maxPolarAngle={Math.PI / 2.15} minDistance={25} maxDistance={260} />;
+  return <OrbitControls ref={controls} enableDamping dampingFactor={0.08} makeDefault target={[50, 0, 50]} maxPolarAngle={Math.PI / 2.15} minDistance={25} maxDistance={260} />;
 }
 
 type OverlayRefs = {
