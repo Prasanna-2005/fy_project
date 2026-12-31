@@ -22,35 +22,81 @@ w1 = warning('off', 'MATLAB:dispatcher:nameConflict');
 w2 = warning('off', 'MATLAB:mpath:nameNonexistentOrNotADirectory');
 cleanupWarn = onCleanup(@() restoreWarn(w1, w2)); %#ok<NASGU>
 
-h = star_helpers();
+h = star_plan('__test_handles__');
 opts = star_params();
 
 allPassed = true;
 
 % ================================================================
-% TEST 1: Brute-Force Timeline Oracle Equivalence (500+ cases)
+% TEST 1: Brute-Force Timeline Oracle Equivalence (star_plan fast routines)
 % ================================================================
 fprintf('--------------------------------------------------------------------\n');
-fprintf('  TEST 1: Brute-Force Timeline Oracle Equivalence\n');
+fprintf('  TEST 1: Brute-Force Timeline Oracle Equivalence (star_plan fast routines)\n');
 fprintf('--------------------------------------------------------------------\n');
 
-delta = 0.9;
+dt = 1;
 v = 5.0;
-nFeasMismatch = 0;
+nFeasMismatch    = 0;
+nScreenMismatch  = 0;
+maxRefreshErr    = 0;
 maxEvalMarginErr = 0;
 maxEvalBtotErr   = 0;
 maxGainErr       = 0;
 maxIntraErr      = 0;
-nEvalTests  = 0;
-nGainTests  = 0;
-nIntraTests = 0;
-nCases      = 0;
+nRefreshTests = 0;
+nScreenTests  = 0;
+nEvalTests    = 0;
+nGainTests    = 0;
+nIntraTests   = 0;
+nCases        = 0;
 
 % Deterministic LCG state (zero RNG calls)
 lcgState = 1234567;
     function val = nextDet(lo, hi)
         lcgState = mod(1103515245 * lcgState + 12345, 2^31);
         val = lo + (hi - lo) * (lcgState / 2^31);
+    end
+
+    % Independent brute-force timeline oracle (does not call star_plan or star_helpers)
+    function bf = bfRefresh(Q_in, locked_in, t0_in, pos0_in, locs_in, exec_in, rawDl_in)
+        nn = numel(Q_in);
+        C_bf = zeros(1, nn);
+        sl_bf = zeros(1, nn);
+        curT = t0_in;
+        for idx = 1:nn
+            kj = Q_in(idx);
+            if idx == 1
+                dist = norm(locs_in(kj, :) - pos0_in);
+                if locked_in > 0
+                    tt = ceil(dist / (v * dt)) * dt;
+                else
+                    tt = max(0, ceil(dist / (v * dt)) - 1) * dt;
+                end
+            else
+                dist = norm(locs_in(kj, :) - locs_in(Q_in(idx - 1), :));
+                tt = ceil(dist / (v * dt)) * dt;
+            end
+            exj = ceil(exec_in(kj) / dt) * dt;
+            curT = curT + tt + exj;
+            C_bf(idx) = curT;
+            dlj = rawDl_in(kj);
+            if ~isinf(dlj)
+                dlj = ceil(dlj / dt) * dt - dt;
+            end
+            sl_bf(idx) = dlj - curT;
+        end
+        bf.C = C_bf;
+        bf.slack = sl_bf;
+        if nn > 0
+            bf.T_i = C_bf(nn);
+        else
+            bf.T_i = t0_in;
+        end
+        F_bf = inf(1, nn + 1);
+        for idx = nn:-1:1
+            F_bf(idx) = min(sl_bf(idx), F_bf(idx + 1));
+        end
+        bf.F = F_bf;
     end
 
 nomCapList = [3, 5, 16];
@@ -63,7 +109,7 @@ for nm = nomCapList
                 nTotal = n + 4;
                 taskLocs = zeros(nTotal, 3);
                 taskExec = zeros(nTotal, 1);
-                taskDeadlines = zeros(nTotal, 1);
+                rawDeadlines = zeros(nTotal, 1);
 
                 for k = 1:nTotal
                     taskLocs(k, :) = [nextDet(0, 100), nextDet(0, 100), nextDet(0, 25)];
@@ -83,30 +129,73 @@ for nm = nomCapList
                     nQueueTasks = nTotal;
                 end
 
+                % Precompute fast matrices exactly as star_plan.m does
+                dx_all = taskLocs(:, 1) - taskLocs(:, 1)';
+                dy_all = taskLocs(:, 2) - taskLocs(:, 2)';
+                dz_all = taskLocs(:, 3) - taskLocs(:, 3)';
+                D_dist = sqrt(dx_all.^2 + dy_all.^2 + dz_all.^2);
+                D_tt_i = ceil(D_dist / (v * dt)) * dt;
+                d_anc  = sqrt(sum((taskLocs - pos0).^2, 2))';
+                if locked > 0
+                    D_anc_i = ceil(d_anc / (v * dt)) * dt;
+                else
+                    D_anc_i = max(0, ceil(d_anc / (v * dt)) - 1) * dt;
+                end
+                tauNom = ceil(taskExec / dt) * dt;
+
                 % Set deadlines after building baseline timeline
                 tempDead = inf(nTotal, 1);
-                baseInfo = h.refresh(Q, locked, t0, pos0, taskLocs, taskExec, tempDead, v, 1);
+                baseInfo = bfRefresh(Q, locked, t0, pos0, taskLocs, taskExec, tempDead);
                 for k = 1:n
                     if tightMode == 0
-                        taskDeadlines(k) = baseInfo.C(k) + 80 + nextDet(0, 120);
+                        rawDeadlines(k) = baseInfo.C(k) + 80 + nextDet(0, 120);
                     else
-                        taskDeadlines(k) = baseInfo.C(k) + 5 + nextDet(0, 35);
+                        rawDeadlines(k) = baseInfo.C(k) + 5 + nextDet(0, 35);
                     end
                 end
                 for k = (n + 1):nQueueTasks
                     if tightMode == 0
-                        taskDeadlines(k) = baseInfo.T_i + 150 + nextDet(0, 100);
+                        rawDeadlines(k) = baseInfo.T_i + 150 + nextDet(0, 100);
                     else
-                        taskDeadlines(k) = t0 + 30 + nextDet(0, max(30, baseInfo.T_i - t0));
+                        rawDeadlines(k) = t0 + 30 + nextDet(0, max(30, baseInfo.T_i - t0));
                     end
                 end
                 if lockMode == 1
-                    taskDeadlines(locked) = t0 + 50;
+                    rawDeadlines(locked) = t0 + 50;
+                end
+                taskDeadlines = ceil(rawDeadlines / dt) * dt - dt;
+                taskDeadlines(isinf(rawDeadlines)) = Inf;
+
+                % 1a. refreshFast vs brute-force oracle
+                nRefreshTests = nRefreshTests + 1;
+                info = h.refresh(Q, locked, t0, D_anc_i, D_tt_i, tauNom, taskDeadlines);
+                bf0  = bfRefresh(Q, locked, t0, pos0, taskLocs, taskExec, rawDeadlines);
+                if n > 0
+                    maxRefreshErr = max([maxRefreshErr, ...
+                        max(abs(info.C - bf0.C)), ...
+                        max(abs(info.slack - bf0.slack)), ...
+                        max(abs(info.F(1:n) - bf0.F(1:n))), ...
+                        abs(info.T_i - bf0.T_i)]);
+                else
+                    maxRefreshErr = max(maxRefreshErr, abs(info.T_i - bf0.T_i));
                 end
 
-                info = h.refresh(Q, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
+                % 1b. screenFast vs brute-force oracle
+                nScreenTests = nScreenTests + 1;
+                scrDeadlines = taskDeadlines;
+                scrRawDl     = rawDeadlines;
+                if tightMode == 1 && n >= 2
+                    scrRawDl(Q(end)) = t0 + 1;
+                    scrDeadlines(Q(end)) = ceil(scrRawDl(Q(end)) / dt) * dt - dt;
+                end
+                [Q_scr, U_scr] = h.screen(Q, locked, t0, D_anc_i, D_tt_i, tauNom, scrDeadlines);
+                bf_scr = bfRefresh(Q_scr, locked, t0, pos0, taskLocs, taskExec, scrRawDl);
+                if ~all(bf_scr.slack >= -1e-11) || numel(Q_scr) + numel(U_scr) ~= n || ...
+                        ~isequal(sort([Q_scr, U_scr]), sort(Q))
+                    nScreenMismatch = nScreenMismatch + 1;
+                end
 
-                % 1a. EVAL around the former queue-capacity boundary and at the ends
+                % 1c. evalInsertFast around the former queue-capacity boundary and at the ends
                 testPositions = unique([1, n + 1 - nm, n + 2 - nm, n + 1]);
                 testPositions = testPositions(testPositions >= 1 & testPositions <= n + 1);
                 newTask = n + 1;
@@ -116,10 +205,10 @@ for nm = nomCapList
                         nEvalTests = nEvalTests + 1;
 
                         [cost, margin, b_tot] = h.eval_insert(newTask, p, info, ...
-                            taskLocs, taskExec, taskDeadlines, v, opts, 0, 1, 0, true);
+                            D_anc_i, D_tt_i, tauNom, taskDeadlines, opts, 0, 1, 0);
 
                         Q_bf = [Q(1:p-1), newTask, Q(p:end)];
-                        info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
+                        info_bf = bfRefresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, rawDeadlines);
 
                         bf_feasible = all(info_bf.slack >= 0);
                         star_feasible = (cost < Inf);
@@ -144,7 +233,7 @@ for nm = nomCapList
                     end
                 end
 
-                % 1b. REMOVAL_GAIN at the start, intermediate positions, and the end
+                % 1d. removalGainFast at the start, intermediate positions, and the end
                 if n >= 1
                     removePositions = unique([1, n - nm, n - nm + 1, n]);
                     removePositions = removePositions(removePositions >= 1 & removePositions <= n);
@@ -152,18 +241,18 @@ for nm = nomCapList
                         nCases = nCases + 1;
                         nGainTests = nGainTests + 1;
 
-                        g_r = h.removal_gain(r, info, taskLocs, taskExec, v);
+                        g_r = h.removal_gain(r, info, D_anc_i, D_tt_i);
 
                         Q_bf = Q;
                         Q_bf(r) = [];
-                        info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
+                        info_bf = bfRefresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, rawDeadlines);
 
                         bf_gain = info.T_i - info_bf.T_i;
                         maxGainErr = max(maxGainErr, abs(g_r - bf_gain));
                     end
                 end
 
-                % 1c. EVAL_INTRA across pairs (r, p) with |r - p| <= W
+                % 1e. evalIntraFast across pairs (r, p) with |r - p| <= W
                 if n >= 2
                     for r = 1:min(n, 4)
                         pRange = max(1, r - opts.W):min(n, r + opts.W);
@@ -173,14 +262,14 @@ for nm = nomCapList
                             nIntraTests = nIntraTests + 1;
 
                             [feasible, dT] = h.eval_intra(r, p, info, ...
-                                taskLocs, taskExec, taskDeadlines, v, delta, nm);
+                                D_anc_i, D_tt_i, tauNom, taskDeadlines);
 
                             % Brute-force: move Q(r) to final index p
                             Q_bf = Q;
                             moved = Q_bf(r);
                             Q_bf(r) = [];
                             Q_bf = [Q_bf(1:p-1), moved, Q_bf(p:end)];
-                            info_bf = h.refresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, taskDeadlines, v, 1);
+                            info_bf = bfRefresh(Q_bf, locked, t0, pos0, taskLocs, taskExec, rawDeadlines);
 
                             bf_feasible = all(info_bf.slack >= 0);
                             if feasible ~= bf_feasible
@@ -203,16 +292,17 @@ for nm = nomCapList
     end
 end
 
-fprintf('  Total test cases: %d (EVAL=%d, REMOVAL_GAIN=%d, EVAL_INTRA=%d)\n', ...
-    nCases, nEvalTests, nGainTests, nIntraTests);
-fprintf('  Feasibility mismatches:   %d\n', nFeasMismatch);
+fprintf('  Total test cases: %d (REFRESH=%d, SCREEN=%d, EVAL=%d, REMOVAL_GAIN=%d, EVAL_INTRA=%d)\n', ...
+    nCases + nRefreshTests + nScreenTests, nRefreshTests, nScreenTests, nEvalTests, nGainTests, nIntraTests);
+fprintf('  Feasibility mismatches:   %d (screen mismatches: %d)\n', nFeasMismatch, nScreenMismatch);
+fprintf('  Max REFRESH error:        %.3e\n', maxRefreshErr);
 fprintf('  Max EVAL margin error:    %.3e\n', maxEvalMarginErr);
 fprintf('  Max EVAL b_tot error:     %.3e\n', maxEvalBtotErr);
 fprintf('  Max REMOVAL_GAIN error:   %.3e\n', maxGainErr);
 fprintf('  Max EVAL_INTRA dT error:  %.3e\n', maxIntraErr);
 
-if nCases >= 500 && nFeasMismatch == 0 && maxEvalMarginErr < 1e-9 && ...
-        maxEvalBtotErr < 1e-9 && maxGainErr < 1e-9 && maxIntraErr < 1e-9
+if nCases >= 500 && nFeasMismatch == 0 && nScreenMismatch == 0 && maxRefreshErr < 1e-9 && ...
+        maxEvalMarginErr < 1e-9 && maxEvalBtotErr < 1e-9 && maxGainErr < 1e-9 && maxIntraErr < 1e-9
     fprintf('  >>> TEST 1: PASSED <<<\n\n');
 else
     fprintf('  >>> TEST 1: FAILED <<<\n\n');

@@ -11,6 +11,17 @@ function [uavs, tasks, U_out, planLog] = star_plan(uavs, tasks, U_in, affectedUA
 %   U_out:   tasks still unassigned after planning
 %   planLog: struct with timing and diagnostics
 
+if nargin == 1 && (ischar(uavs) || isstring(uavs)) && strcmp(uavs, '__test_handles__')
+    uavs = struct( ...
+        'refresh',      @refreshFast, ...
+        'screen',       @screenFast, ...
+        'eval_insert',  @evalInsertFast, ...
+        'removal_gain', @removalGainFast, ...
+        'eval_intra',   @evalIntraFast);
+    tasks = []; U_out = []; planLog = struct();
+    return;
+end
+
 tPlanStart = tic;
 
 [~, nomCap] = overload_params(cfg);  % used only by Phase C queue-overload objective

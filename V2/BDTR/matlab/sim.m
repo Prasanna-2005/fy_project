@@ -3,6 +3,7 @@ function result = sim(cfg, strategy)
 % strategy: 'bdtr' (Section 2 of BDTR_Baseline_Methods.md)
 
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'common'));
+addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
 
 if nargin < 1 || isempty(cfg)
     cfg = common_config('bdtr');

@@ -7,6 +7,8 @@ function result = sim(cfg, mode, opts)
 % Mirrors V2/BDTR/matlab/sim.m: same event loop, physics, and move_fleet_step.
 % Calls STAR allocation/reallocation instead of BDTR.
 
+addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
+
 if nargin < 2 || isempty(mode)
     mode = 'star-realloc';  % v2-fixes: primary STAR = BDTR init + STAR recovery
 end
