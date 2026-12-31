@@ -163,6 +163,90 @@ button:disabled { opacity: 0.45; cursor: default; }
 .stage.split { grid-template-columns: 1fr 1fr; }
 .viewport { position: relative; min-width: 0; min-height: 0; }
 .viewport canvas { width: 100%; height: 100%; display: block; }
+.marker-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+.marker {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  color: #d7e3ef;
+}
+.marker.hover, .marker.selected { transform: translate(-50%, -50%) scale(1.28); z-index: 4; }
+.marker-icon { width: 22px; height: 22px; display: grid; place-items: center; }
+.marker-icon svg { width: 22px; height: 22px; display: block; }
+.marker.drone { z-index: 3; color: #5eead4; }
+.marker.drone.active .icon-quad rect { fill: currentColor; }
+.marker.drone.idle { color: #8fd9cf; }
+.marker.drone.idle .icon-quad rect { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.marker.drone.degraded { color: #d4a017; }
+.marker.drone.failed { color: #d15b5b; }
+.marker.drone.flash { color: #f97316; }
+.marker-label {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translate(-50%, 0);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #d7e3ef;
+  white-space: nowrap;
+  background: #121820;
+  border: 1px solid var(--line);
+  padding: 0 3px;
+  line-height: 14px;
+}
+.marker.task { z-index: 2; }
+.marker.task.pending { color: #7d8b9c; opacity: 0.7; }
+.marker.task.waiting { color: #94a3b8; }
+.marker.task.assigned { color: #38bdf8; }
+.marker.task.in_progress { color: #fbbf24; }
+.marker.task.done { color: #34d399; opacity: 0.55; width: 18px; height: 18px; }
+.marker.task.done .marker-icon, .marker.task.done .marker-icon svg { width: 14px; height: 14px; }
+.marker.task.missed { color: #fb7185; }
+.marker.task.impossible { color: #c4b5d8; }
+.marker.task.impossible .marker-icon {
+  background: repeating-linear-gradient(-45deg, #2a2438, #2a2438 3px, #3d3454 3px, #3d3454 6px);
+  border: 1px solid #6d5b8a;
+}
+.marker-id {
+  display: none;
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #d7e3ef;
+}
+.marker.task.show-id .marker-id, .marker.task.hover .marker-id { display: block; }
+.marker-ring {
+  display: none;
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  pointer-events: none;
+}
+.marker.task.midway .marker-ring { display: block; border-color: #22d3ee; }
+.marker.task.reassigned .marker-ring { display: block; border-color: #d4a017; }
+.marker.task.in_progress .marker-ring {
+  display: block;
+  border-color: transparent;
+  background: conic-gradient(#fbbf24 calc(var(--progress, 0) * 360deg), #314152 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+}
 .view-label {
   position: absolute;
   top: 8px;

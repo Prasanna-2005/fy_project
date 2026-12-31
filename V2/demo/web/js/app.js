@@ -153,6 +153,8 @@ function refreshSetup() {
   els.addFailBtn.disabled = locked;
   sceneA.showSetup(state.scenario, state.selected);
   sceneB.showSetup(state.scenario, state.selected);
+  sceneA.setSelected(state.selected);
+  sceneB.setSelected(state.selected);
   els.labelA.textContent = "Setup";
   els.stage.classList.remove("split");
   els.stage.classList.add("single");
@@ -330,6 +332,7 @@ function onCanvasClick(ev, scene) {
 
 function onHover(ev, scene, which) {
   const hit = scene.hoverActor(ev);
+  scene.setHover(hit);
   if (!hit) {
     hideHover();
     return;
@@ -376,6 +379,8 @@ function onHover(ev, scene, which) {
 }
 
 function hideHover() {
+  sceneA.setHover(null);
+  sceneB.setHover(null);
   els.hoverCard.classList.add("hidden");
 }
 
@@ -494,7 +499,9 @@ function drawPlayback() {
 function paintRun(scene, run, t, nowMs) {
   const frames = run.frames;
   const { a, b, alpha } = bracket(frames, t);
-  scene.showFrame(state.scenarioFromLog(), frames[a], frames[b], alpha, nowMs);
+  scene.showFrame(state.scenarioFromLog(), frames[a], frames[b], alpha, nowMs, {
+    taskVisuals: taskVisualsAt(run, state.scenarioFromLog(), t),
+  });
   scene.clearArrows();
   for (const ev of run.events) {
     if (ev.t > t) break;
@@ -635,6 +642,29 @@ function currentRun(which) {
     return which === "B" ? state.log.runs.star : state.log.runs.bdtr;
   }
   return state.log.runs.bdtr || state.log.runs.star;
+}
+
+function taskVisualsAt(run, scenario, t) {
+  const started = {};
+  const releasedAt = {};
+  const reassignedAt = {};
+  for (const ev of run.events) {
+    if (ev.t > t) break;
+    if (ev.type === "started") started[ev.task] = ev.t;
+    if (ev.type === "released") releasedAt[ev.task] = ev.t;
+    if (ev.type === "reassigned") reassignedAt[ev.task] = ev.t;
+  }
+  return scenario.tasks.map((task, j) => {
+    const id = j + 1;
+    const startT = started[id];
+    const exec = Number(task.execTime) || 1;
+    return {
+      midway:
+        releasedAt[id] != null && (task.releaseTime || 0) > 0 && t - releasedAt[id] < 2.5,
+      reassigned: reassignedAt[id] != null && t - reassignedAt[id] < 4,
+      progress: startT == null ? 0 : Math.max(0, Math.min(1, (t - startT) / exec)),
+    };
+  });
 }
 
 function frameAt(run, t) {

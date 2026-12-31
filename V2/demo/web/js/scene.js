@@ -1,17 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-
-const TASK_COLORS = {
-  waiting: 0x94a3b8,
-  assigned: 0x38bdf8,
-  in_progress: 0xfbbf24,
-  done: 0x34d399,
-  missed: 0xfb7185,
-  impossible: 0xc084fc,
-};
-
-const DRONE_COLOR = 0x5eead4;
-const FLASH_COLOR = 0xf97316;
+import { quadcopterSvg, taskIconSvg } from "./icons.js";
 
 /** Map MATLAB (x, y, z-up) into Three.js (x, y-up, z). */
 export function toThree(x, y, z) {
@@ -56,16 +45,20 @@ export class DemoScene {
     fill.position.set(-30, 40, -20);
     this.scene.add(fill);
 
-    this.root = new THREE.Group();
-    this.scene.add(this.root);
-    this.droneMeshes = [];
-    this.taskMeshes = [];
     this.arrowGroup = new THREE.Group();
     this.scene.add(this.arrowGroup);
     this.flashUntil = {};
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.ground = null;
+    this.droneMarkers = [];
+    this.taskMarkers = [];
+    this.hover = null;
+    this.selected = null;
+    this.overlay = document.createElement("div");
+    this.overlay.className = "marker-layer";
+    this.canvas.parentElement.appendChild(this.overlay);
+    this._proj = new THREE.Vector3();
     this._buildWorld();
     this.resize();
   }
@@ -137,11 +130,20 @@ export class DemoScene {
   }
 
   clearActors() {
-    for (const m of this.droneMeshes) this.root.remove(m);
-    for (const m of this.taskMeshes) this.root.remove(m);
-    this.droneMeshes = [];
-    this.taskMeshes = [];
+    this.overlay.replaceChildren();
+    this.droneMarkers = [];
+    this.taskMarkers = [];
     this.clearArrows();
+  }
+
+  setHover(hit) {
+    this.hover = hit;
+    this._syncMarkerChrome();
+  }
+
+  setSelected(selected) {
+    this.selected = selected;
+    this._syncMarkerChrome();
   }
 
   clearArrows() {
@@ -157,31 +159,31 @@ export class DemoScene {
    * @param {{ kind: string, index: number } | null} selected
    */
   showSetup(scenario, selected) {
-    this.clearActors();
+    this.selected = selected;
+    this._ensureMarkers(scenario.uavs.length, scenario.tasks.length);
     scenario.uavs.forEach((uav, i) => {
-      const mesh = makeDroneMesh();
-      const p = toThree(uav.position[0], uav.position[1], uav.position[2]);
-      mesh.position.copy(p);
-      mesh.userData = { kind: "drone", index: i };
-      if (selected && selected.kind === "drone" && selected.index === i) {
-        mesh.scale.setScalar(1.25);
-      }
-      this.root.add(mesh);
-      this.droneMeshes.push(mesh);
+      const marker = this.droneMarkers[i];
+      marker.world.copy(toThree(uav.position[0], uav.position[1], uav.position[2]));
+      this._paintDrone(marker, {
+        label: droneLabel(uav, i),
+        state: "idle",
+        flashing: false,
+      });
     });
     scenario.tasks.forEach((task, i) => {
-      const released = (task.releaseTime || 0) <= 0;
-      const mesh = makeTaskMesh(released ? "waiting" : "waiting");
-      const p = toThree(task.location[0], task.location[1], task.location[2]);
-      mesh.position.copy(p);
-      mesh.userData = { kind: "task", index: i };
-      if (!released) mesh.material.opacity = 0.35;
-      if (selected && selected.kind === "task" && selected.index === i) {
-        mesh.scale.setScalar(1.35);
-      }
-      this.root.add(mesh);
-      this.taskMeshes.push(mesh);
+      const marker = this.taskMarkers[i];
+      marker.world.copy(toThree(task.location[0], task.location[1], task.location[2]));
+      const pending = (task.releaseTime || 0) > 0;
+      this._paintTask(marker, {
+        id: i + 1,
+        state: pending ? "pending" : "waiting",
+        midway: false,
+        reassigned: false,
+        progress: 0,
+      });
     });
+    this._syncMarkerChrome();
+    this.updateOverlay();
   }
 
   /**
@@ -192,45 +194,44 @@ export class DemoScene {
    * @param {number} alpha
    * @param {number} nowMs
    */
-  showFrame(scenario, frameA, frameB, alpha, nowMs) {
+  showFrame(scenario, frameA, frameB, alpha, nowMs, extras = {}) {
     const nU = scenario.uavs.length;
     const nT = scenario.tasks.length;
-    if (this.droneMeshes.length !== nU || this.taskMeshes.length !== nT) {
-      this.clearActors();
-      for (let i = 0; i < nU; i += 1) {
-        const mesh = makeDroneMesh();
-        mesh.userData = { kind: "drone", index: i };
-        this.root.add(mesh);
-        this.droneMeshes.push(mesh);
-      }
-      for (let j = 0; j < nT; j += 1) {
-        const mesh = makeTaskMesh("waiting");
-        mesh.userData = { kind: "task", index: j };
-        this.root.add(mesh);
-        this.taskMeshes.push(mesh);
-      }
-    }
+    this._ensureMarkers(nU, nT);
+    const visuals = extras.taskVisuals || [];
 
     for (let i = 0; i < nU; i += 1) {
       const x = lerp(numAt(frameA.ux, i), numAt(frameB.ux, i), alpha);
       const y = lerp(numAt(frameA.uy, i), numAt(frameB.uy, i), alpha);
       const z = lerp(numAt(frameA.uz, i), numAt(frameB.uz, i), alpha);
-      this.droneMeshes[i].position.copy(toThree(x, y, z));
-      const flashing = (this.flashUntil[i] || 0) > nowMs;
-      this.droneMeshes[i].material.color.setHex(flashing ? FLASH_COLOR : DRONE_COLOR);
-      this.droneMeshes[i].material.emissive.setHex(flashing ? 0x7c2d12 : 0x042f2e);
+      const marker = this.droneMarkers[i];
+      marker.world.copy(toThree(x, y, z));
+      const remaining = asList(frameA.uc && frameA.uc[i]);
+      const original = scenario.uavs[i].capabilities || [];
+      this._paintDrone(marker, {
+        label: droneLabel(scenario.uavs[i], i),
+        state: droneVisualState(strAt(frameA.us, i), remaining, original),
+        flashing: (this.flashUntil[i] || 0) > nowMs,
+      });
     }
 
     for (let j = 0; j < nT; j += 1) {
       const task = scenario.tasks[j];
       const visual = strAt(frameA.tv, j) || "waiting";
-      const mesh = this.taskMeshes[j];
-      mesh.position.copy(toThree(task.location[0], task.location[1], task.location[2]));
-      mesh.material.color.setHex(TASK_COLORS[visual] || TASK_COLORS.waiting);
       const pending = visual === "waiting" && (task.releaseTime || 0) > frameA.t;
-      mesh.material.opacity = pending ? 0.28 : 1;
-      mesh.visible = true;
+      const extra = visuals[j] || {};
+      const marker = this.taskMarkers[j];
+      marker.world.copy(toThree(task.location[0], task.location[1], task.location[2]));
+      this._paintTask(marker, {
+        id: j + 1,
+        state: pending ? "pending" : visual,
+        midway: Boolean(extra.midway),
+        reassigned: Boolean(extra.reassigned),
+        progress: Number(extra.progress || 0),
+      });
     }
+    this._syncMarkerChrome();
+    this.updateOverlay();
   }
 
   flashDrone(index, nowMs) {
@@ -261,11 +262,8 @@ export class DemoScene {
     this.pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const actors = [...this.droneMeshes, ...this.taskMeshes];
-    const hits = this.raycaster.intersectObjects(actors, false);
-    if (hits.length) {
-      return { kind: hits[0].object.userData.kind, index: hits[0].object.userData.index };
-    }
+    const markerHit = this._pickMarker(ev.clientX - rect.left, ev.clientY - rect.top);
+    if (markerHit) return markerHit;
     const groundHits = this.raycaster.intersectObject(this.ground, false);
     if (groundHits.length) {
       return { kind: "ground", point: groundHits[0].point };
@@ -288,6 +286,153 @@ export class DemoScene {
   render() {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    this.updateOverlay();
+  }
+
+  updateOverlay() {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (w < 2 || h < 2) return;
+    const placed = [];
+    for (const marker of this.taskMarkers) {
+      this._placeMarker(marker, w, h, placed);
+    }
+    for (const marker of this.droneMarkers) {
+      this._placeMarker(marker, w, h, placed);
+    }
+    this._offsetLabels(placed);
+    this._revealTaskIds(placed);
+  }
+
+  _ensureMarkers(nU, nT) {
+    if (this.droneMarkers.length === nU && this.taskMarkers.length === nT) return;
+    this.clearActors();
+    for (let i = 0; i < nT; i += 1) this.taskMarkers.push(this._makeTaskMarker(i));
+    for (let i = 0; i < nU; i += 1) this.droneMarkers.push(this._makeDroneMarker(i));
+  }
+
+  _makeDroneMarker(index) {
+    const el = document.createElement("div");
+    el.className = "marker drone";
+    el.dataset.kind = "drone";
+    el.dataset.index = String(index);
+    el.innerHTML = `<div class="marker-icon">${quadcopterSvg()}</div><span class="marker-label"></span>`;
+    this.overlay.appendChild(el);
+    return { el, world: new THREE.Vector3(), kind: "drone", index, sx: 0, sy: 0, visible: false };
+  }
+
+  _makeTaskMarker(index) {
+    const el = document.createElement("div");
+    el.className = "marker task";
+    el.dataset.kind = "task";
+    el.dataset.index = String(index);
+    el.innerHTML = `<div class="marker-icon"></div><span class="marker-id"></span><i class="marker-ring"></i>`;
+    this.overlay.appendChild(el);
+    return { el, world: new THREE.Vector3(), kind: "task", index, sx: 0, sy: 0, visible: false };
+  }
+
+  _paintDrone(marker, info) {
+    const el = marker.el;
+    el.className = `marker drone ${info.state}${info.flashing ? " flash" : ""}`;
+    el.querySelector(".marker-label").textContent = info.label;
+  }
+
+  _paintTask(marker, info) {
+    const el = marker.el;
+    const state = info.state || "waiting";
+    el.className = `marker task ${state}${info.midway ? " midway" : ""}${info.reassigned ? " reassigned" : ""}`;
+    const icon = el.querySelector(".marker-icon");
+    if (icon.dataset.state !== state) {
+      icon.innerHTML = taskIconSvg(state);
+      icon.dataset.state = state;
+    }
+    el.querySelector(".marker-id").textContent = `T${info.id}`;
+    el.style.setProperty("--progress", String(Math.max(0, Math.min(1, info.progress || 0))));
+  }
+
+  _placeMarker(marker, w, h, placed) {
+    this._proj.copy(marker.world).project(this.camera);
+    const visible = this._proj.z < 1 && this._proj.z > -1;
+    marker.visible = visible;
+    marker.sx = (this._proj.x * 0.5 + 0.5) * w;
+    marker.sy = (-this._proj.y * 0.5 + 0.5) * h;
+    marker.el.style.display = visible ? "flex" : "none";
+    if (!visible) return;
+    marker.el.style.left = `${marker.sx}px`;
+    marker.el.style.top = `${marker.sy}px`;
+    placed.push(marker);
+  }
+
+  _offsetLabels(placed) {
+    const drones = placed
+      .filter((m) => m.kind === "drone")
+      .slice()
+      .sort((a, b) => a.sy - b.sy || a.sx - b.sx);
+    const boxes = [];
+    for (const marker of drones) {
+      const label = marker.el.querySelector(".marker-label");
+      let shift = 0;
+      for (let n = 0; n < 8; n += 1) {
+        const box = {
+          l: marker.sx - 22,
+          r: marker.sx + 22,
+          t: marker.sy + 18 + shift,
+          b: marker.sy + 34 + shift,
+        };
+        const hit = boxes.some(
+          (other) => box.l < other.r && box.r > other.l && box.t < other.b && box.b > other.t,
+        );
+        if (!hit) {
+          boxes.push(box);
+          break;
+        }
+        shift += 14;
+      }
+      label.style.transform = `translate(-50%, ${shift}px)`;
+    }
+  }
+
+  _revealTaskIds(placed) {
+    const tasks = placed.filter((m) => m.kind === "task");
+    for (const marker of tasks) {
+      let nearest = Infinity;
+      for (const other of tasks) {
+        if (other === marker) continue;
+        const dx = marker.sx - other.sx;
+        const dy = marker.sy - other.sy;
+        nearest = Math.min(nearest, Math.hypot(dx, dy));
+      }
+      const hovered = this.hover && this.hover.kind === "task" && this.hover.index === marker.index;
+      marker.el.classList.toggle("show-id", hovered || nearest > 36);
+    }
+  }
+
+  _syncMarkerChrome() {
+    const apply = (marker) => {
+      const hovered = this.hover && this.hover.kind === marker.kind && this.hover.index === marker.index;
+      const selected =
+        this.selected && this.selected.kind === marker.kind && this.selected.index === marker.index;
+      marker.el.classList.toggle("hover", Boolean(hovered));
+      marker.el.classList.toggle("selected", Boolean(selected));
+    };
+    this.droneMarkers.forEach(apply);
+    this.taskMarkers.forEach(apply);
+  }
+
+  _pickMarker(x, y) {
+    let best = null;
+    let bestDist = 18;
+    for (const marker of [...this.droneMarkers, ...this.taskMarkers]) {
+      if (!marker.visible) continue;
+      const dist = Math.hypot(marker.sx - x, marker.sy - y);
+      const limit = marker.kind === "drone" ? 18 : 16;
+      if (dist <= limit && (best == null || marker.kind === "drone" || dist < bestDist)) {
+        if (best && best.kind === "drone" && marker.kind !== "drone") continue;
+        best = { kind: marker.kind, index: marker.index };
+        bestDist = dist;
+      }
+    }
+    return best;
   }
 
   copyCameraFrom(other) {
@@ -296,27 +441,22 @@ export class DemoScene {
   }
 }
 
-function makeDroneMesh() {
-  const geom = new THREE.ConeGeometry(1.6, 3.4, 10);
-  const mat = new THREE.MeshStandardMaterial({
-    color: DRONE_COLOR,
-    emissive: 0x042f2e,
-    roughness: 0.35,
-    metalness: 0.2,
-  });
-  const mesh = new THREE.Mesh(geom, mat);
-  return mesh;
+function droneLabel(uav, index) {
+  const name = (uav && uav.name) || "";
+  if (/^UAV-?\d+$/i.test(name)) return `UAV-${index + 1}`;
+  return name || `UAV-${index + 1}`;
 }
 
-function makeTaskMesh(visual) {
-  const geom = new THREE.SphereGeometry(1.35, 16, 12);
-  const mat = new THREE.MeshStandardMaterial({
-    color: TASK_COLORS[visual] || TASK_COLORS.waiting,
-    transparent: true,
-    opacity: 1,
-    roughness: 0.4,
-  });
-  return new THREE.Mesh(geom, mat);
+function droneVisualState(us, remaining, original) {
+  if (!remaining.length) return "failed";
+  if (original.length && remaining.length < original.length) return "degraded";
+  if (us === "idle" || !us) return "idle";
+  return "active";
+}
+
+function asList(v) {
+  if (v == null) return [];
+  return Array.isArray(v) ? v : [v];
 }
 
 function lerp(a, b, t) {
