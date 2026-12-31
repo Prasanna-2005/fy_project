@@ -1,7 +1,7 @@
 """Paired statistics and plots for the BDTR vs STAR studies.
 
-Reads the saved run CSVs and writes tables and figures into the study folders
-under V2/studies. Main results are read only.
+Reads the saved run CSVs. Writes the official metric tables to
+V2/comparison_tables and the study tables and figures under V2/studies.
 
 Usage (needs numpy, pandas, scipy and matplotlib):
     python V2/studies/review_stats/analyse.py
@@ -158,38 +158,84 @@ def by_seed(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     return frame.groupby("seed")[columns].mean()
 
 
-def paper_metrics() -> None:
-    """A3: the paper's Eqs. 5-7 next to raw completion, tested on per-seed means."""
-    folder = STUDIES / "paper_metrics" / "results"
-    metrics = {
-        "completionRate": "Raw completion",
-        "R_task_eq5": "Eq. 5 R_task",
-        "R_time_eq6": "Eq. 6 R_time",
-        "CRI_eq7": "Eq. 7 CRI",
-        "thetaMeanPostFail": "Mean throughput after first failure",
-        "thetaGain": "Throughput gain over do-nothing",
-    }
+def compare(pairs: dict[str, tuple[pd.DataFrame, pd.DataFrame]], metrics: dict[str, str]) -> pd.DataFrame:
+    """Test every metric on per-seed means, Holm-corrected over the whole table."""
     rows = []
-    for experiment in ("mc", "attack"):
-        for scenario in SCENARIOS:
-            bdtr, star = load_pair(folder, f"{experiment}_", scenario)
-            none = pd.read_csv(folder / f"runs_none_{experiment}_{scenario}.csv")
-            none = none.sort_values(KEYS).reset_index(drop=True)
-            for frame in (bdtr, star):
-                frame["thetaGain"] = frame.thetaMeanPostFail - none.thetaMeanPostFail
-            before, after = by_seed(bdtr, list(metrics)), by_seed(star, list(metrics))
-            for column, label in metrics.items():
-                rows.append({
-                    "experiment": experiment, "scenario": scenario, "metric": label,
-                    "bdtr": before[column].mean(), "star": after[column].mean(),
-                    **paired_stats((after[column] - before[column]).to_numpy()),
-                })
+    for data, (bdtr, star) in pairs.items():
+        before, after = by_seed(bdtr, list(metrics)), by_seed(star, list(metrics))
+        for column, label in metrics.items():
+            rows.append({
+                "data": data, "metric": label,
+                "bdtr": before[column].mean(), "star": after[column].mean(),
+                **paired_stats((after[column] - before[column]).to_numpy()),
+            })
     table = pd.DataFrame(rows)
-    # The gain over do-nothing has the same differences as the row above it: one test, not two.
-    repeat = table.metric == metrics["thetaGain"]
-    table.loc[~repeat, "p_holm"] = holm(table.p_wilcoxon[~repeat])
-    table["p_holm"] = table.p_holm.ffill()
-    write(table, folder / "summary.csv")
+    table["p_holm"] = holm(table.p_wilcoxon)
+    return table
+
+
+def main_pairs() -> dict[str, tuple[pd.DataFrame, pd.DataFrame]]:
+    """Return the four main data sets as matching BDTR and STAR runs."""
+    pairs = {}
+    for experiment, label in (("mc", "Monte Carlo"), ("attack", "Attack")):
+        both = load_main(experiment)
+        for scenario in SCENARIOS:
+            pairs[f"{label} {scenario}"] = tuple(
+                f[f.scenario == scenario].sort_values(KEYS).reset_index(drop=True) for f in both
+            )
+    return pairs
+
+
+def official_metrics() -> None:
+    """Completion, deadline misses and the paper's Eqs. 5-7 for the main results."""
+    metrics = {
+        "completionRate": "Completion rate",
+        "nDeadlineMiss": "Deadline misses per run",
+        "R_task": "R_task (Eq. 5)",
+        "R_time": "R_time (Eq. 6)",
+        "CRI": "CRI (Eq. 7)",
+    }
+    pairs = main_pairs()
+    table = compare(pairs, metrics)
+    above = [
+        {"data": data, **{f"{name}_runs_R_task_above_1": int((f.R_task > 1 + TIE).sum())
+                          for name, f in zip(("bdtr", "star"), both, strict=True)},
+         "runs": len(both[0])}
+        for data, both in pairs.items()
+    ]
+    write(table, V2 / "comparison_tables" / "official_metrics_summary.csv")
+    write(pd.DataFrame(above), V2 / "comparison_tables" / "r_task_above_1.csv")
+
+
+def do_nothing_reference() -> None:
+    """Mean throughput after the first failure, as a gain over doing nothing."""
+    folder = STUDIES / "do_nothing_reference" / "results"
+    pairs = main_pairs()
+    for data, both in pairs.items():
+        experiment = "mc" if data.startswith("Monte") else "attack"
+        none = pd.read_csv(folder / f"runs_none_{experiment}_{data.split()[-1]}.csv")
+        none = none.sort_values(KEYS).reset_index(drop=True)
+        for frame in both:
+            if not frame[KEYS].equals(none[KEYS]):
+                raise ValueError("Runs are not paired")
+            frame["thetaGain"] = frame.thetaMeanPostFail - none.thetaMeanPostFail
+    write(compare(pairs, {"thetaGain": "Throughput gain over do-nothing"}), folder / "summary.csv")
+
+
+def own_metrics() -> None:
+    """This project's own secondary scores."""
+    folder = STUDIES / "own_metrics" / "results"
+    metrics = {
+        "priorityCompletionScore": "Priority-weighted completion",
+        "completionTimeScore": "Post-failure completion-time score",
+        "completionTimelinessScore": "Completion-timeliness score",
+    }
+    pairs = {
+        f"{label} {scenario}": load_pair(folder, f"{experiment}_", scenario)
+        for experiment, label in (("mc", "Monte Carlo"), ("attack", "Attack"))
+        for scenario in SCENARIOS
+    }
+    write(compare(pairs, metrics), folder / "summary.csv")
 
 
 def trigger_control() -> None:
@@ -262,7 +308,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     headline()
     attack_strengths()
-    paper_metrics()
+    official_metrics()
+    do_nothing_reference()
+    own_metrics()
     trigger_control()
 
 

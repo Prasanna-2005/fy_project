@@ -40,12 +40,12 @@
     Priority Comp%: BDTR 68.24 +- 5.50 vs STAR 81.24 +- 7.12 | margin +13.00 pp | deltaMargin = -0.46 pp
     Deadline-first Feas%: BDTR 70.15 vs STAR 82.69
     Deadline-first Failure causes: impossible 26 (both) | deadline miss BDTR 7154 vs STAR 4145 | unfinished 0
-    Deadline-first STAR solver ms: median 25.05, p95 43.93
+    Deadline-first STAR solver ms: median 36.30, p95 65.75
 
   LARGE:
     Deadline-first Comp%: BDTR 72.68 +- 4.32 vs STAR 90.61 +- 4.79 | margin +17.93 pp | W/T/L = 300/0/0
     Priority Comp%: BDTR 70.99 +- 4.41 vs STAR 88.74 +- 5.07 | margin +17.74 pp | deltaMargin = +0.19 pp
     Deadline-first Feas%: BDTR 72.68 vs STAR 90.61
     Deadline-first Failure causes: impossible 1 (both) | deadline miss BDTR 9836 vs STAR 3381 | unfinished 0
-    Deadline-first STAR solver ms: median 27.62, p95 70.96
+    Deadline-first STAR solver ms: median 39.99, p95 105.00
 
