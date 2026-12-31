@@ -138,6 +138,7 @@ varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_c
     'screened_count', 'displaced_count', 'mode', 'variant'};
 
 resultsTable = cell2table(rows, 'VariableNames', varNames);
+resultsTable = add_metric_aliases(resultsTable);  % clearer names; old columns kept
 csvPath = fullfile(outDir, ['star_ablation_runs', outSuffix, '.csv']);
 writetable(resultsTable, csvPath);
 fprintf('Saved %d rows to %s\n\n', height(resultsTable), csvPath);

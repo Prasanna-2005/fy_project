@@ -118,6 +118,7 @@ varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_c
     'screened_count', 'displaced_count', 'mode'};
 
 resultsTable = cell2table(rows, 'VariableNames', varNames);
+resultsTable = add_metric_aliases(resultsTable);  % clearer names; old columns kept
 
 csvName = 'star_realloc_mc_runs.csv';
 csvPath = fullfile(outDir, csvName);

@@ -38,7 +38,7 @@ nStr      = numel(cfgExp.attack.strengths);
 nReps     = cfgExp.attack.nReps;
 totalRuns = nSc * nStrat * nStr * nReps;
 
-% Extended column count: 27 shared cols (24 + 3 audit) + 5 STAR cols = 32
+% 35 shared columns + 5 STAR columns
 nCols  = 40;
 rows   = cell(totalRuns, nCols);
 rowIdx = 0;
@@ -121,6 +121,7 @@ varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_c
     'screened_count', 'displaced_count', 'mode'};
 
 resultsTable = cell2table(rows, 'VariableNames', varNames);
+resultsTable = add_metric_aliases(resultsTable);  % clearer names; old columns kept
 
 csvName = 'star_realloc_attack_runs.csv';
 csvPath = fullfile(outDir, csvName);

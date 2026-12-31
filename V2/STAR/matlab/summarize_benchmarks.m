@@ -14,7 +14,10 @@ function summarize_benchmarks()
 
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));
-addpath(fullfile(rootDir, 'shared', 'config'));
+addpath(fullfile(rootDir, 'shared', 'config'), fullfile(rootDir, 'shared', 'metrics'));
+[~, metricNames] = add_metric_aliases();  % clearer display names for our own scores
+shown = containers.Map([{metricNames.old}, {'R_time_legacy', 'CRI_legacy'}], ...
+    [{metricNames.new}, {'queueRecoveryScore', 'queueCompositeScore'}]);
 cfgExp = experiment_config();
 
 bdtrAtkPath   = fullfile(rootDir, 'BDTR', 'results', 'attack', 'bdtr_attack_runs.csv');
@@ -73,7 +76,7 @@ fprintf('  Pairing check: PASSED (Attack 540 & MC 600 identically ordered for BD
 for scCell = {'small', 'large'}
     sc = scCell{1};
     m = strcmpi(TbM.scenario, sc);
-    fprintf('  BDTR MC %-5s baseline check: comp = %.4f, feasible comp = %.4f, impossible/run = %.2f, deadline misses/run = %.2f, CRI = %.4f\n', ...
+    fprintf('  BDTR MC %-5s baseline check: comp = %.4f, feasible comp = %.4f, impossible/run = %.2f, deadline misses/run = %.2f, completion-timeliness = %.4f\n', ...
         sc, mean(TbM.completionRate(m)), mean(TbM.completionRateFeasible(m)), ...
         mean(TbM.nImpossible(m)), mean(TbM.nDeadlineMiss(m)), mean(TbM.CRI(m)));
 end
@@ -97,7 +100,7 @@ for si = 1:numel(scenarios)
     fprintf('\n  --- Scenario: %s ---\n', upper(sc));
     fprintf('  %-8s | %-4s | %-17s | %-9s | %-17s | %-10s | %-11s | %-11s | %-15s\n', ...
         'Strategy', 'Str', 'Comp% (BDTR/STAR)', 'dComp pp', 'Feas% (BDTR/STAR)', 'W/T/L', ...
-        'Imposs B/S', 'Missed B/S', 'CRI (BDTR/STAR)');
+        'Imposs B/S', 'Missed B/S', 'Timeliness B/S');
     sep = repmat('-', 1, 126);
     fprintf('  %s\n', sep);
 
@@ -114,7 +117,7 @@ for si = 1:numel(scenarios)
         end
         for ai = 1:2
             if ~all(diff(criSeq(ai, :, ri)) < 0)
-                fprintf('    [NOTE] %s / %s / %s CRI sequence not strictly decreasing: [%.4f, %.4f, %.4f]\n', ...
+                fprintf('    [NOTE] %s / %s / %s completion-timeliness sequence not strictly decreasing: [%.4f, %.4f, %.4f]\n', ...
                     upper(sc), stratLabels{ri}, algoNames{ai}, criSeq(ai,1,ri), criSeq(ai,2,ri), criSeq(ai,3,ri));
             end
         end
@@ -123,7 +126,7 @@ for si = 1:numel(scenarios)
     m = strcmpi(TbA.scenario, sc);
     printGroup('All', '', TbA(m, :), TrA(m, :));
 
-    fprintf('  Monotonicity (CRI vs strength [0.40, 0.55, 0.70]): ');
+    fprintf('  Monotonicity (completion-timeliness vs strength [0.40, 0.55, 0.70]): ');
     allMon = true;
     for ri = 1:numel(stratCodes)
         for ai = 1:2
@@ -173,10 +176,10 @@ for si = 1:numel(scenarios)
         end
         if strcmp(mn, 'meanPostCompTime') || startsWith(mn, 'n')
             fprintf('  %-22s | %8.2f +- %7.2f   | %8.2f +- %7.2f\n', ...
-                mn, vals(1,1), vals(1,2), vals(2,1), vals(2,2));
+                displayName(shown, mn), vals(1,1), vals(1,2), vals(2,1), vals(2,2));
         else
-            fprintf('  %-22s | %8.4f +- %7.4f   | %8.4f +- %7.4f\n', ...
-                mn, vals(1,1), vals(1,2), vals(2,1), vals(2,2));
+            fprintf('  %-25s | %8.4f +- %7.4f   | %8.4f +- %7.4f\n', ...
+                displayName(shown, mn), vals(1,1), vals(1,2), vals(2,1), vals(2,2));
         end
     end
     fprintf('  %-22s | BDTR: impossible %d, deadline miss %d, unfinished %d\n', ...
@@ -287,9 +290,14 @@ fprintf('  %s\n', repmat('-', 1, 118));
 for k = 1:nTests
     r = rec(k);
     fprintf('  %-5s | %-12s | %-22s | %+9.4f | [%+8.4f, %+8.4f] | %.3e | %.3e | %3d / %2d / %3d\n', ...
-        r.sc, r.algo, r.metric, r.meanDiff, r.ciLo, r.ciHi, r.pRaw, r.pHolm, r.wins, r.ties, r.losses);
+        r.sc, r.algo, displayName(shown, r.metric), r.meanDiff, r.ciLo, r.ciHi, r.pRaw, r.pHolm, r.wins, r.ties, r.losses);
 end
 fprintf('\n');
+end
+
+function s = displayName(shown, column)
+s = column;
+if isKey(shown, column), s = shown(column); end
 end
 
 function printGroup(label, strength, B, S)

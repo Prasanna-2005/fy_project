@@ -106,6 +106,7 @@ varNames = {'algorithm', 'scenario', 'experiment', 'strategy_label', 'strategy_c
     'nCompleted', 'nImpossible', 'nDeadlineMiss', 'nUnfinished', 'completionRateFeasible'};
 
 resultsTable = cell2table(rows, 'VariableNames', varNames);
+resultsTable = add_metric_aliases(resultsTable);  % clearer names; old columns kept
 csvPath = fullfile(outDir, 'bdtr_attack_runs.csv');
 writetable(resultsTable, csvPath);
 fprintf('Saved %d rows to %s\n\n', height(resultsTable), csvPath);

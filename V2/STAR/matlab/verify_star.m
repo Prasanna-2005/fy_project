@@ -509,6 +509,10 @@ for scIdx = 1:numel(scenarios)
         Tbdtr = readtable(bdtrCsv, 'TextType', 'string');
         Tstar = readtable(starCsv, 'TextType', 'string');
         Tabl  = readtable(ablCsv,  'TextType', 'string');
+        % Alias columns (add_metric_aliases.m) are optional and ignored here.
+        [~, aliasNames] = add_metric_aliases();
+        dropAliases = @(T) T(:, setdiff(T.Properties.VariableNames, {aliasNames.new}, 'stable'));
+        Tbdtr = dropAliases(Tbdtr); Tstar = dropAliases(Tstar); Tabl = dropAliases(Tabl);
         bdtrVars = Tbdtr.Properties.VariableNames;
         starVars = [bdtrVars, {'solver_ms_median', 'solver_ms_p95', 'screened_count', 'displaced_count', 'mode'}];
         nShared = numel(bdtrVars);
@@ -531,10 +535,10 @@ end
 fprintf('\n  >>> TEST 4: PASSED <<<\n\n');
 
 % ================================================================
-% 4-SEED COMPLETION & CRI CHECK (Seeds {1, 2, 3, 5})
+% 4-SEED COMPLETION & COMPLETION-TIMELINESS CHECK (Seeds {1, 2, 3, 5})
 % ================================================================
 fprintf('--------------------------------------------------------------------\n');
-fprintf('  4-SEED COMPLETION & CRI CHECK (Seeds {1, 2, 3, 5})\n');
+fprintf('  4-SEED COMPLETION & COMPLETION-TIMELINESS CHECK (Seeds {1, 2, 3, 5})\n');
 fprintf('--------------------------------------------------------------------\n');
 
 testSeeds = [1, 2, 3, 5];
@@ -547,7 +551,7 @@ for scCell = {'small', 'large'}
         tc = testConfigs{tcIdx};
         sIdx = tc{1}; kIdx = tc{2}; desc = tc{3};
         fprintf('\n  %s | %s:\n', upper(scName5), desc);
-        fprintf('  Seed | BDTR (comp, feasible, CRI) | STAR (comp, feasible, CRI)\n');
+        fprintf('  Seed | BDTR (comp, feasible, timeliness) | STAR (comp, feasible, timeliness)\n');
         for sd = testSeeds
             cfg5 = runs5(sd, sIdx, kIdx).cfg;
             origDir = pwd;
