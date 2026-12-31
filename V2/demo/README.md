@@ -8,7 +8,7 @@ The sims are unchanged unless `cfg.logTrace = true`. Logging is off by default. 
 
 - MATLAB R2026a (`C:\Program Files\MATLAB\R2026a\bin\matlab.exe`, or set `MATLAB_EXE`)
 - [uv](https://docs.astral.sh/uv/) to create the private Python 3.12 environment
-- A browser with WebGL
+- A browser with WebGL. Three.js is bundled under `V2/demo/web/vendor/`, so the page does not need a CDN.
 
 Do **not** install demo packages into the global Python. MATLAB R2026a Engine supports Python 3.9–3.13, so the demo uses its own 3.12 venv at `V2/demo/.venv`.
 
@@ -103,7 +103,8 @@ Scenario JSON sent from the browser uses the same names as the sim `cfg`: UAV `p
 | `V2/demo/matlab/demo_trace_append.m` | Read-only per-tick snapshot |
 | `V2/demo/matlab/demo_validate_logging.m` | Logging on vs off metric check |
 | `V2/demo/server/app.py` | Flask server |
-| `V2/demo/web/` | HTML / CSS / JS + Three.js |
+| `V2/demo/web/` | HTML / CSS / JS |
+| `V2/demo/web/vendor/three/` | Three.js 0.160.1 and OrbitControls, bundled for offline use |
 
 Opt-in hooks live in `V2/BDTR/matlab/sim.m` and `V2/STAR/matlab/sim.m`. They only run when `cfg.logTrace` is true.
 

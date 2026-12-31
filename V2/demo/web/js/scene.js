@@ -33,13 +33,20 @@ export class DemoScene {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(0x101820, 220, 420);
 
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 800);
-    this.camera.position.set(95, 70, 115);
+    this.camera = new THREE.PerspectiveCamera(46, 1, 0.1, 1200);
+    this.defaultViewDir = new THREE.Vector3(0, 118, 108).normalize();
+    this.userMovedCamera = false;
+    this.camera.position.set(50, 118, 158);
 
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
-    this.controls.target.set(50, 8, 50);
+    this.controls.target.set(50, 0, 50);
     this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.minDistance = 40;
+    this.controls.maxDistance = 520;
+    this.controls.addEventListener("start", () => {
+      this.userMovedCamera = true;
+    });
 
     this.scene.add(new THREE.AmbientLight(0xc5d4e8, 0.95));
     const key = new THREE.DirectionalLight(0xffffff, 1.15);
@@ -94,6 +101,39 @@ export class DemoScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.fitCameraToMap();
+  }
+
+  /** Keep the 100×100 m map fully in view until the user orbits or zooms. */
+  fitCameraToMap() {
+    if (this.userMovedCamera) return;
+    const [wx, wy, wz] = this.world;
+    const target = new THREE.Vector3(wx / 2, 0, wy / 2);
+    const corners = [];
+    for (const x of [0, wx]) {
+      for (const y of [0, wz]) {
+        for (const z of [0, wy]) corners.push(new THREE.Vector3(x, y, z));
+      }
+    }
+    const margin = 0.9;
+    let lo = 40;
+    let hi = 700;
+    for (let i = 0; i < 22; i += 1) {
+      const mid = (lo + hi) / 2;
+      this.camera.position.copy(target).addScaledVector(this.defaultViewDir, mid);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld(true);
+      const fits = corners.every((p) => {
+        const v = p.clone().project(this.camera);
+        return Math.abs(v.x) <= margin && Math.abs(v.y) <= margin && v.z < 1;
+      });
+      if (fits) hi = mid;
+      else lo = mid;
+    }
+    this.camera.position.copy(target).addScaledVector(this.defaultViewDir, hi);
+    this.controls.target.copy(target);
+    this.controls.maxDistance = Math.max(520, hi * 1.35);
+    this.controls.update();
   }
 
   clearActors() {

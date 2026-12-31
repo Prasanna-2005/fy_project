@@ -157,6 +157,8 @@ function refreshSetup() {
   els.stage.classList.remove("split");
   els.stage.classList.add("single");
   els.viewB.classList.add("hidden");
+  sceneA.resize();
+  sceneB.resize();
   fillFailSelectors();
   renderFailList();
   renderEditor();
@@ -209,10 +211,10 @@ function renderEditor() {
   if (state.selected.kind === "drone") {
     const u = state.scenario.uavs[state.selected.index];
     els.editorForm.innerHTML = `
-      <label>Name <input id="edName" value="${u.name}" /></label>
-      <label>X <input id="edX" type="number" step="0.1" value="${u.position[0]}" /></label>
-      <label>Y <input id="edY" type="number" step="0.1" value="${u.position[1]}" /></label>
-      <label>Z <input id="edZ" type="number" step="0.1" value="${u.position[2]}" /></label>
+      <label><span>Name</span> <input id="edName" value="${u.name}" /></label>
+      <label><span>X</span> <input id="edX" type="number" step="0.1" value="${u.position[0]}" /></label>
+      <label><span>Y</span> <input id="edY" type="number" step="0.1" value="${u.position[1]}" /></label>
+      <label><span>Z</span> <input id="edZ" type="number" step="0.1" value="${u.position[2]}" /></label>
       <div class="caps">${CAPABILITIES.map(
         (c) =>
           `<label><input type="checkbox" data-cap="${c}" ${u.capabilities.includes(c) ? "checked" : ""}/> ${c}</label>`,
@@ -221,16 +223,16 @@ function renderEditor() {
   } else {
     const t = state.scenario.tasks[state.selected.index];
     els.editorForm.innerHTML = `
-      <label>Name <input id="edName" value="${t.name}" /></label>
-      <label>Payload
+      <label><span>Name</span> <input id="edName" value="${t.name}" /></label>
+      <label><span>Payload</span>
         <select id="edCap">${CAPABILITIES.map(
           (c) => `<option ${t.requiredCap === c ? "selected" : ""}>${c}</option>`,
         ).join("")}</select>
       </label>
-      <label>Exec time (s) <input id="edExec" type="number" value="${t.execTime}" /></label>
-      <label>Priority <input id="edPri" type="number" min="1" max="3" value="${t.priority}" /></label>
-      <label>Release (s) <input id="edRel" type="number" min="0" max="250" value="${t.releaseTime}" /></label>
-      <label>Deadline (s) <input id="edDl" type="number" min="0" max="250" value="${t.deadline}" /></label>
+      <label><span>Exec (s)</span> <input id="edExec" type="number" value="${t.execTime}" /></label>
+      <label><span>Priority</span> <input id="edPri" type="number" min="1" max="3" value="${t.priority}" /></label>
+      <label><span>Release (s)</span> <input id="edRel" type="number" min="0" max="250" value="${t.releaseTime}" /></label>
+      <label><span>Deadline (s)</span> <input id="edDl" type="number" min="0" max="250" value="${t.deadline}" /></label>
       <button type="button" id="edSave">Save</button>`;
   }
   document.getElementById("edSave").addEventListener("click", saveEditor);
