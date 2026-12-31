@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BDTR vs STAR — UAV Recovery Demo</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">FY</span>
+      <div>
+        <h1>Multi-UAV Task Recovery</h1>
+        <p>BDTR baseline vs STAR reallocation · MATLAB decides, the browser replays</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="toggle">
+        <input type="checkbox" id="presetToggle" />
+        <span>Demo preset</span>
+      </label>
+      <label class="seed-field">Seed
+        <input type="number" id="seedInput" value="7" min="1" step="1" />
+      </label>
+      <label>Method
+        <select id="methodSelect">
+          <option value="bdtr">BDTR</option>
+          <option value="star">STAR</option>
+          <option value="both" selected>Both</option>
+        </select>
+      </label>
+      <button id="runBtn" class="primary">Run</button>
+      <button id="resetBtn">Reset setup</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel left">
+      <h2>Setup</h2>
+      <p class="hint" id="setupHint">Click the ground to add a drone or a task. Click an object to edit it.</p>
+      <div class="btn-row" id="toolRow">
+        <button data-tool="drone" class="tool active">Add drone</button>
+        <button data-tool="task" class="tool">Add task</button>
+        <button data-tool="select" class="tool">Select</button>
+      </div>
+
+      <section>
+        <h3>Selected</h3>
+        <div id="editorEmpty" class="muted">Nothing selected.</div>
+        <form id="editorForm" class="hidden"></form>
+        <button id="deleteBtn" class="danger hidden">Delete selected</button>
+      </section>
+
+      <section>
+        <h3>Payload failures</h3>
+        <div class="fail-form">
+          <label>Drone <select id="failUav"></select></label>
+          <label>Payload <select id="failCap"></select></label>
+          <label>Time (s) <input type="number" id="failTime" value="80" min="0" step="1" /></label>
+          <button id="addFailBtn" type="button">Schedule</button>
+        </div>
+        <ul id="failList" class="fail-list"></ul>
+      </section>
+
+      <section>
+        <h3>Legend</h3>
+        <ul class="legend">
+          <li><i class="swatch waiting"></i> Waiting</li>
+          <li><i class="swatch assigned"></i> Assigned</li>
+          <li><i class="swatch progress"></i> In progress</li>
+          <li><i class="swatch done"></i> Done</li>
+          <li><i class="swatch missed"></i> Deadline missed</li>
+          <li><i class="swatch impossible"></i> Impossible</li>
+          <li><i class="swatch drone"></i> Drone</li>
+          <li><i class="swatch lost"></i> Payload lost (flash)</li>
+        </ul>
+      </section>
+    </aside>
+
+    <section class="stage-wrap">
+      <div id="stage" class="stage single">
+        <div class="viewport" id="viewA">
+          <div class="view-label" id="labelA">Setup</div>
+          <canvas id="canvasA"></canvas>
+        </div>
+        <div class="viewport hidden" id="viewB">
+          <div class="view-label" id="labelB">STAR</div>
+          <canvas id="canvasB"></canvas>
+        </div>
+      </div>
+      <div id="hoverCard" class="hover-card hidden"></div>
+      <div id="spinner" class="spinner hidden">
+        <div class="spinner-box">
+          <div class="ring"></div>
+          <p id="spinnerText">MATLAB is computing…</p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel right">
+      <h2>Live counters</h2>
+      <div id="counterGrid" class="counter-grid"></div>
+      <div id="completionBox" class="completion hidden"></div>
+
+      <h2>Playback</h2>
+      <div class="btn-row">
+        <button id="playBtn" disabled>Play</button>
+        <button id="pauseBtn" disabled>Pause</button>
+      </div>
+      <label class="slider-label">Speed <span id="speedVal">4.0x</span>
+        <input type="range" id="speedSlider" min="0.5" max="8" step="0.5" value="4" />
+      </label>
+      <label class="slider-label">Time <span id="timeVal">t = 0 s</span>
+        <input type="range" id="timeSlider" min="0" max="1" step="0.01" value="0" disabled />
+      </label>
+
+      <h2>Event feed</h2>
+      <ol id="eventFeed" class="event-feed"></ol>
+      <p id="statusLine" class="muted">Ready. Build a scenario or turn on the demo preset.</p>
+    </aside>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

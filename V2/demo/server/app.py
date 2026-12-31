@@ -1,0 +1,195 @@
+"""
+Local bridge for the BDTR / STAR 3D demo.
+
+Serves the web UI, accepts a scenario POST, runs MATLAB, and returns the log.
+MATLAB Engine for Python is used when it is installed for this interpreter;
+otherwise each run calls ``matlab -batch``.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from flask import Flask, jsonify, request, send_from_directory
+
+LOGGER = logging.getLogger("demo_server")
+
+DEMO_DIR = Path(__file__).resolve().parents[1]
+WEB_DIR = DEMO_DIR / "web"
+MATLAB_DIR = DEMO_DIR / "matlab"
+RUNS_DIR = DEMO_DIR / "runs"
+DEFAULT_MATLAB = Path(r"C:\Program Files\MATLAB\R2026a\bin\matlab.exe")
+HOST = "127.0.0.1"
+PORT = 8765
+MATLAB_TIMEOUT_SEC = 300
+
+app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="")
+
+_engine_lock = threading.Lock()
+_engine: Any = None
+_engine_error: str | None = None
+_backend_name = "matlab-batch"
+
+
+def matlab_executable() -> Path:
+    """Return the MATLAB executable path from the environment or the default."""
+    env = os.environ.get("MATLAB_EXE")
+    if env:
+        return Path(env)
+    return DEFAULT_MATLAB
+
+
+def try_start_engine() -> None:
+    """Start a warm MATLAB Engine session when the package is available."""
+    global _engine, _engine_error, _backend_name
+    try:
+        import matlab.engine  # type: ignore[import-not-found]
+    except Exception as exc:  # noqa: BLE001
+        _engine_error = (
+            "MATLAB Engine for Python is not available for this interpreter "
+            f"({sys.version.split()[0]}): {exc}. Falling back to matlab -batch."
+        )
+        LOGGER.warning(_engine_error)
+        _backend_name = "matlab-batch"
+        return
+
+    try:
+        LOGGER.info("Starting MATLAB Engine (this can take ~20 s on first launch)...")
+        eng = matlab.engine.start_matlab()
+        eng.addpath(str(MATLAB_DIR), nargout=0)
+        _engine = eng
+        _backend_name = "matlab-engine"
+        _engine_error = None
+        LOGGER.info("MATLAB Engine is warm.")
+    except Exception as exc:  # noqa: BLE001
+        _engine_error = f"MATLAB Engine failed to start: {exc}. Falling back to matlab -batch."
+        LOGGER.exception(_engine_error)
+        _engine = None
+        _backend_name = "matlab-batch"
+
+
+def run_with_engine(scenario_path: Path, method: str, out_path: Path) -> None:
+    """Run demo_run_cli inside the warm MATLAB Engine session."""
+    if _engine is None:
+        raise RuntimeError("MATLAB Engine is not running.")
+    with _engine_lock:
+        _engine.demo_run_cli(str(scenario_path), method, str(out_path), nargout=0)
+
+
+def run_with_batch(scenario_path: Path, method: str, out_path: Path) -> None:
+    """Run demo_run_cli in a fresh matlab -batch process."""
+    matlab_exe = matlab_executable()
+    if not matlab_exe.is_file():
+        raise FileNotFoundError(f"MATLAB executable not found: {matlab_exe}")
+
+    matlab_dir = str(MATLAB_DIR).replace("\\", "/")
+    scenario = str(scenario_path).replace("\\", "/")
+    out = str(out_path).replace("\\", "/")
+    method_safe = method.replace("'", "")
+    cmd = (
+        f"addpath('{matlab_dir}'); "
+        f"demo_run_cli('{scenario}', '{method_safe}', '{out}');"
+    )
+    LOGGER.info("Launching MATLAB -batch for method=%s", method)
+    completed = subprocess.run(
+        [str(matlab_exe), "-batch", cmd],
+        capture_output=True,
+        text=True,
+        timeout=MATLAB_TIMEOUT_SEC,
+        check=False,
+    )
+    if completed.returncode != 0 or not out_path.is_file():
+        detail = (completed.stderr or completed.stdout or "no MATLAB output").strip()
+        raise RuntimeError(f"MATLAB run failed (exit {completed.returncode}): {detail}")
+
+
+def run_matlab(scenario: dict[str, Any], method: str) -> dict[str, Any]:
+    """Write the scenario, invoke MATLAB, and return the parsed log."""
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    work = Path(tempfile.mkdtemp(prefix=f"run-{stamp}-", dir=str(RUNS_DIR)))
+    scenario_path = work / "scenario.json"
+    out_path = work / "log.json"
+    scenario_path.write_text(json.dumps(scenario, indent=2), encoding="utf-8")
+
+    if _engine is not None:
+        run_with_engine(scenario_path, method, out_path)
+    else:
+        run_with_batch(scenario_path, method, out_path)
+
+    log = json.loads(out_path.read_text(encoding="utf-8"))
+    latest = RUNS_DIR / "latest_log.json"
+    shutil.copyfile(out_path, latest)
+    return log
+
+
+@app.get("/")
+def index() -> Any:
+    """Serve the demo page."""
+    return send_from_directory(WEB_DIR, "index.html")
+
+
+@app.get("/api/status")
+def status() -> Any:
+    """Report which MATLAB backend is active."""
+    return jsonify(
+        {
+            "backend": _backend_name,
+            "engineError": _engine_error,
+            "matlab": str(matlab_executable()),
+            "python": sys.version.split()[0],
+        }
+    )
+
+
+@app.post("/run")
+def run_scenario() -> Any:
+    """Run MATLAB on the posted scenario and return the replay log."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Expected a JSON object."}), 400
+
+    scenario = payload.get("scenario", payload)
+    method = str(payload.get("method", "both")).lower()
+    if method not in {"bdtr", "star", "both"}:
+        return jsonify({"error": "method must be bdtr, star, or both."}), 400
+    if not isinstance(scenario, dict):
+        return jsonify({"error": "scenario must be an object."}), 400
+    if not scenario.get("uavs") or not scenario.get("tasks"):
+        return jsonify({"error": "Add at least one drone and one task."}), 400
+
+    try:
+        log = run_matlab(scenario, method)
+    except subprocess.TimeoutExpired:
+        LOGGER.exception("MATLAB timed out")
+        return jsonify({"error": "MATLAB timed out."}), 504
+    except Exception as exc:  # noqa: BLE001
+        LOGGER.exception("Run failed")
+        return jsonify({"error": str(exc)}), 500
+    return jsonify(log)
+
+
+def main() -> None:
+    """Start the MATLAB backend and the local web server."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    try_start_engine()
+    LOGGER.info("Demo UI: http://%s:%s  (backend: %s)", HOST, PORT, _backend_name)
+    app.run(host=HOST, port=PORT, debug=False, threaded=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,126 @@
+# BDTR vs STAR 3D demo
+
+Browser UI for the final-year project. You set up drones, tasks, and payload failures, choose BDTR, STAR, or both, and press **Run**. MATLAB runs the real simulation and writes a log. The browser only replays that log as a 3D animation with live counters. Allocation and recovery decisions come from MATLAB, not from JavaScript.
+
+The sims are unchanged unless `cfg.logTrace = true`. Logging is off by default. With logging on, BDTR and STAR still produce the same metrics, task outcomes, and events as with logging off.
+
+## What you need
+
+- MATLAB R2026a (`C:\Program Files\MATLAB\R2026a\bin\matlab.exe`, or set `MATLAB_EXE`)
+- Python 3.12+ with Flask
+- A browser with WebGL
+
+### MATLAB Engine (optional, faster)
+
+The preferred backend is MATLAB Engine for Python, kept warm in one session. MATLAB R2026a supports Engine on Python 3.9–3.13. This machine currently has Python 3.14, so `pip install matlabengine` cannot install the R2026a engine.
+
+If you later use a supported Python:
+
+```powershell
+python -m pip install matlabengine==26.1.1
+```
+
+The server tries the Engine first and falls back to `matlab -batch` when the Engine is missing. Batch mode shows a **MATLAB is computing…** spinner; the first start of MATLAB is the slow part.
+
+## Install and start
+
+From the repository root:
+
+```powershell
+python -m pip install -r V2\demo\server\requirements.txt
+python V2\demo\server\app.py
+```
+
+Or:
+
+```powershell
+powershell -File V2\demo\start.ps1
+```
+
+Then open [http://127.0.0.1:8765](http://127.0.0.1:8765).
+
+One command starts the page, the `/run` bridge, and MATLAB (Engine if available, otherwise batch).
+
+## How to use
+
+1. **Setup.** Click the ground to add drones or tasks. Click an object to edit payloads, exec time, priority, release, or deadline. Delete from the left panel. Schedule payload failures as “drone X loses payload Y at time T”.
+2. **Demo preset.** Turn on **Demo preset**, optionally change the seed, pick a method, and press **Run**. The preset always builds 5 drones and 25 tasks (some released at t = 0) with two payload failures. The same seed rebuilds the same scene.
+3. **Method.** BDTR, STAR, or **Both** (split screen, same scenario, shared playback clock).
+4. **Playback.** Play/pause, speed 0.5x–8x, timeline scrubber, orbit/zoom. Hover a drone to see its queue. A drone flashes when it loses a payload. A short arrow appears when a task is reassigned.
+
+Live counters per method: completed, deadline missed, impossible, reassignments. At the end of the horizon the completion percentage is shown. Those end values are the metrics MATLAB returned for that run (`nCompleted`, `nDeadlineMiss`, `nImpossible`, `reallocationCount`, `completionRate`).
+
+`reallocationCount` is the existing MATLAB metric: it counts events whose trigger is `reactive` or `reactive-preempt`, including midway-release assignments.
+
+## Log JSON format
+
+`POST /run` with `{ "method": "bdtr"|"star"|"both", "scenario": { ... } }` returns:
+
+```json
+{
+  "version": 1,
+  "method": "both",
+  "scenario": {
+    "tEnd": 420,
+    "dt": 1,
+    "nUAV": 5,
+    "nTask": 25,
+    "capabilities": ["Camera", "Thermal"],
+    "uavs": [{ "name": "UAV1", "position": [12, 12, 10], "capabilities": ["Camera", "Thermal"], "speed": 5 }],
+    "tasks": [{ "name": "Task1", "location": [30, 40, 8], "requiredCap": "Camera", "execTime": 20, "priority": 2, "deadline": 200, "releaseTime": 0 }],
+    "capabilityChanges": [{ "uavIndex": 1, "capability": "Camera", "changeTime": 80 }],
+    "initMode": "priority"
+  },
+  "runs": {
+    "bdtr": { "algorithm": "BDTR", "metrics": {}, "impossible": [false], "frames": [], "events": [], "finalTasks": [] },
+    "star": { "algorithm": "STAR", "metrics": {}, "impossible": [false], "frames": [], "events": [], "finalTasks": [] }
+  }
+}
+```
+
+Each **frame** is one simulation tick after movement:
+
+| Field | Meaning |
+|---|---|
+| `t` | Time (s) |
+| `ux`, `uy`, `uz` | Drone positions |
+| `us` | Drone state: `idle`, `flying`, `executing` |
+| `uq` | Drone queues (1-based task indices) |
+| `uc` | Remaining payloads |
+| `ua` | Current task index, or 0 |
+| `ts` | Raw sim task status |
+| `tu` | Assigned drone, or 0 |
+| `tv` | Display state: `waiting`, `assigned`, `in_progress`, `done`, `missed`, `impossible` |
+
+Each **event** has `t`, `type`, `task`, `uav`, `from`, `to`, `payload`, `reason`, `text`, and `realloc`. Types: `released`, `assigned`, `reassigned`, `started`, `completed`, `deadline_missed`, `impossible`, `payload_lost`.
+
+Scenario JSON sent from the browser uses the same names as the sim `cfg`: UAV `position` / `capabilities` / `speed`, task `location` / `requiredCap` / `execTime` / `priority` / `releaseTime` / `deadline`, and `capabilityChanges` with `uavIndex`, `capability`, `changeTime`. `demo_build_cfg.m` fills BDTR defaults (`gamma`, `delta`, `nominalCapacity`, travel at 5 m/s).
+
+## Files
+
+| Path | Role |
+|---|---|
+| `V2/demo/matlab/demo_build_cfg.m` | Scenario JSON → `cfg` |
+| `V2/demo/matlab/demo_run.m` | Run algorithm(s) with tracing, build the log |
+| `V2/demo/matlab/demo_run_cli.m` | File-in / file-out entry for the Python bridge |
+| `V2/demo/matlab/demo_trace_append.m` | Read-only per-tick snapshot |
+| `V2/demo/matlab/demo_validate_logging.m` | Logging on vs off metric check |
+| `V2/demo/server/app.py` | Flask server |
+| `V2/demo/web/` | HTML / CSS / JS + Three.js |
+
+Opt-in hooks live in `V2/BDTR/matlab/sim.m` and `V2/STAR/matlab/sim.m`. They only run when `cfg.logTrace` is true.
+
+## Validation
+
+```matlab
+cd V2/demo/matlab
+demo_validate_logging
+```
+
+This runs Monte Carlo Small/Large seed 1001 and Attack Small/Large seed 1 (Random, 0.55) for BDTR and STAR, logging off vs on, and compares every deterministic metric plus task outcomes and events. STAR solver wall-clock fields (`solver_ms_*`) are skipped because they vary from run to run even with logging off.
+
+## Limitations
+
+- Python 3.14 cannot load the R2026a MATLAB Engine, so this setup uses `matlab -batch` unless a supported Python is installed.
+- The browser never re-simulates; if MATLAB fails, there is no animation.
+- Impossible-task colouring uses the shared data-only classifier, which is an optimistic bound (see the BDTR/STAR READMEs).
