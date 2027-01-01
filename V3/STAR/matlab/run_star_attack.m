@@ -3,7 +3,7 @@ function run_star_attack(starMode)
 %
 %   run_star_attack()  — runs STAR (BDTR initial allocation + STAR recovery).
 %
-% Mirrors V2/BDTR/matlab/run_bdtr_attack.m exactly.
+% Mirrors BDTR/matlab/run_bdtr_attack.m exactly.
 % Writes per-run CSV to STAR/results/attack/.
 
 if nargin < 1 || isempty(starMode)

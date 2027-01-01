@@ -9,7 +9,7 @@ function [m, queueLen] = official_metrics(result, cfg)
 %
 %   sim.m also returns this project's own scores under the names R_task, R_time
 %   and CRI. They are replaced or removed here so that the two are never mixed.
-%   The own scores are reported only in V2/studies/own_metrics/.
+%   The own scores are reported only in studies/own_metrics/.
 
 OWN_FIELDS = {'throughputRecovery', 'meanPostCompTime', 'R_time_legacy', 'CRI_legacy'};
 

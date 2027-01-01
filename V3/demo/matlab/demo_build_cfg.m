@@ -1,6 +1,6 @@
 function cfg = demo_build_cfg(scenario)
 % DEMO_BUILD_CFG  Turn a browser scenario struct/JSON into a sim cfg.
-%   Uses the same field names and defaults as V2/shared/generators/common_config.m.
+%   Uses the same field names and defaults as shared/generators/common_config.m.
 
 if ischar(scenario) || isstring(scenario)
     txt = fileread(char(scenario));

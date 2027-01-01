@@ -13,23 +13,23 @@ Robustness studies (all separate from the main results):
 
 ## 1. File Roles
 
-- `V2/shared/config/experiment_config.m` — Single shared configuration (READ-ONLY).
-- `V2/STAR/matlab/sim.m` — STAR simulation engine. Mirrors `V2/BDTR/matlab/sim.m` with identical physics (same `move_fleet_step`, `stretched_exec`, `overload_params`), calling `star_plan` for reallocation on payload-failure events.
-- `V2/STAR/matlab/star_params.m` — Centralized default hyperparameters & ablation flags.
-- `V2/STAR/matlab/star_plan.m` — Main STAR planner (Step 0 Screening, Phase A Column-Cached Cheapest-Cost Insertion, Phase B Two-Pass Cascading Relocation Chains, Phase C Lexicographic Schedule Refinement). `star_plan('__test_handles__')` is a test-only hook returning handles to the planner's own fast functions.
+- `shared/config/experiment_config.m` — Single shared configuration (READ-ONLY).
+- `STAR/matlab/sim.m` — STAR simulation engine. Mirrors `BDTR/matlab/sim.m` with identical physics (same `move_fleet_step`, `stretched_exec`, `overload_params`), calling `star_plan` for reallocation on payload-failure events.
+- `STAR/matlab/star_params.m` — Centralized default hyperparameters & ablation flags.
+- `STAR/matlab/star_plan.m` — Main STAR planner (Step 0 Screening, Phase A Column-Cached Cheapest-Cost Insertion, Phase B Two-Pass Cascading Relocation Chains, Phase C Lexicographic Schedule Refinement). `star_plan('__test_handles__')` is a test-only hook returning handles to the planner's own fast functions.
 - Timeline primitives live inside `star_plan.m` (`refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast`, `evalIntraFast`).
-- `V2/shared/metrics/classify_failures.m` — Shared BDTR and STAR classification of impossible tasks, deadline misses and unfinished tasks.
-- `V2/STAR/matlab/move_fleet_step.m`, `stretched_exec.m`, `overload_params.m` — Identical copies from `V2/BDTR/matlab/`.
-- `V2/STAR/matlab/compute_paper_metrics.m` — This project's older scores, still called by `sim.m`; the runners replace them (see [Metrics](#metrics)). `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
-- `V2/STAR/matlab/run_star_attack.m` — 540 Attack runs, runs STAR (BDTR init + STAR recovery) only.
-- `V2/STAR/matlab/run_star_mc.m` — 600 Monte Carlo runs.
-- `V2/STAR/matlab/verify_star.m` — Unit verification, shared-initialization tests & smoke tests. Test 1 uses `star_plan('__test_handles__')` to check the planner's actual `refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast` and `evalIntraFast` against an independent brute-force timeline oracle.
+- `shared/metrics/classify_failures.m` — Shared BDTR and STAR classification of impossible tasks, deadline misses and unfinished tasks.
+- `STAR/matlab/move_fleet_step.m`, `stretched_exec.m`, `overload_params.m` — Identical copies from `BDTR/matlab/`.
+- `STAR/matlab/compute_paper_metrics.m` — This project's older scores, still called by `sim.m`; the runners replace them (see [Metrics](#metrics)). `sim.m` separately records solver timing (`solver_ms_median`, `solver_ms_p95`, `solver_ms_total`), `screened_count`, `displaced_count`, overload activity, and failure causes.
+- `STAR/matlab/run_star_attack.m` — 540 Attack runs, runs STAR (BDTR init + STAR recovery) only.
+- `STAR/matlab/run_star_mc.m` — 600 Monte Carlo runs.
+- `STAR/matlab/verify_star.m` — Unit verification, shared-initialization tests & smoke tests. Test 1 uses `star_plan('__test_handles__')` to check the planner's actual `refreshFast`, `screenFast`, `evalInsertFast`, `removalGainFast` and `evalIntraFast` against an independent brute-force timeline oracle.
 
 ## 2. How to Run
 
 ```matlab
 % 1. Verify (unit tests + single-seed smoke tests only)
-cd('V2/STAR/matlab');
+cd('STAR/matlab');
 verify_star;
 
 % 2. Full runs (DO NOT run until verify_star passes and you have approval)
@@ -37,7 +37,7 @@ run_star_attack;   % STAR = BDTR init + STAR recovery
 run_star_mc;
 
 % 3. Generate plots
-addpath('V2/shared/plotting');
+addpath('shared/plotting');
 plot_results("STAR");
 ```
 
@@ -75,7 +75,7 @@ The 36 shared columns, in order, are:
 algorithm,scenario,experiment,strategy_label,strategy_code,strength,realised_slots,run_index,seed,instance_seed,attack_seed,timing_window_min_s,timing_window_max_s,feasibilityRate,completionRate,failedRate,unfinishedRate,reallocationCount,preemptionCount,meanCompletionTime,R_task,R_time,CRI,T_recover,T_recover_w5,T_recover_w20,nSalvaged,thetaMeanPostFail,overloadExecSteps,overloadUavSteps,overloadActivations,nCompleted,nImpossible,nDeadlineMiss,nUnfinished,completionRateFeasible
 ```
 
-`timing_window_min_s` and `timing_window_max_s` record the absolute attack window in seconds (67.5 and 270). Failure causes are recorded in `nImpossible`, `nDeadlineMiss`, and `nUnfinished`. Both algorithms use `V2/shared/metrics/classify_failures.m`. An impossible task (`nImpossible`) is determined only from the scenario data: no drone that initially carries the required payload can fly directly to the task and finish it on or after its release, before its deadline, before that drone loses the payload, and by the end of the mission. The count is identical for BDTR and STAR on the same scenario. The remaining tasks that fail at their deadline are deadline misses (`nDeadlineMiss`), and the remaining tasks still open at the horizon are unfinished (`nUnfinished`). `completionRateFeasible = nCompleted / (total - nImpossible)`. Raw completion (`completionRate`) remains the main metric.
+`timing_window_min_s` and `timing_window_max_s` record the absolute attack window in seconds (67.5 and 270). Failure causes are recorded in `nImpossible`, `nDeadlineMiss`, and `nUnfinished`. Both algorithms use `shared/metrics/classify_failures.m`. An impossible task (`nImpossible`) is determined only from the scenario data: no drone that initially carries the required payload can fly directly to the task and finish it on or after its release, before its deadline, before that drone loses the payload, and by the end of the mission. The count is identical for BDTR and STAR on the same scenario. The remaining tasks that fail at their deadline are deadline misses (`nDeadlineMiss`), and the remaining tasks still open at the horizon are unfinished (`nUnfinished`). `completionRateFeasible = nCompleted / (total - nImpossible)`. Raw completion (`completionRate`) remains the main metric.
 
 "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the required payload could finish the task if it had nothing else to do, flying straight from its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are excluded, so the feasible denominator is as large as possible. Feasible completion therefore means completion over tasks that were not provably impossible, not completion over truly achievable tasks. This definition is identical for both algorithms, and raw completion remains the headline metric.
 

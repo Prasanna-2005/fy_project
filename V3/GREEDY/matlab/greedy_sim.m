@@ -6,11 +6,11 @@ function result = greedy_sim(cfg, mode)
 %   cfg.replanEverySec   optional, default 0 (off). Also replan every N seconds
 %                        ('greedy-fleet' and 'star' only).
 %
-%   Copied from V2/STAR/matlab/sim.m: same start, arrivals, failure trigger,
+%   Copied from STAR/matlab/sim.m: same start, arrivals, failure trigger,
 %   deadlines, physics and metrics. Only the planner call differs. verify_greedy
 %   checks that mode 'star' gives exactly STAR's results.
-%   Needs V2/BDTR/matlab or V2/STAR/matlab on the path for the shared physics
-%   (move_fleet_step and helpers); 'star' needs V2/STAR/matlab.
+%   Needs BDTR/matlab or STAR/matlab on the path for the shared physics
+%   (move_fleet_step and helpers); 'star' needs STAR/matlab.
 
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
 

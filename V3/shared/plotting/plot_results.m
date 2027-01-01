@@ -8,7 +8,7 @@ function plot_results(algoName, experimentFilter, outPlotDir)
 %
 %   plot_results("BDTR", "all", outDir) % optional: write to another folder
 %
-% R_task, R_time and CRI are the BDTR paper's Eqs. 5-7 (V2/shared/metrics/README.md).
+% R_task, R_time and CRI are the BDTR paper's Eqs. 5-7 (shared/metrics/README.md).
 % Reads only shared/config/experiment_config.m and <ALGO>/results/.
 % Never reruns any simulation. Writes 300 dpi PNG files to <ALGO>/plots/.
 %
@@ -376,7 +376,7 @@ end
 
 function files = plotFig3MCMetrics(T, cfgExp, outDir, algoStr)
 % Monte Carlo means +/- 95% CI: completion, completion over feasible tasks
-% (V2/shared/metrics/classify_failures.m),
+% (shared/metrics/classify_failures.m),
 % deadline-miss rate, and the BDTR paper's R_task, R_time and CRI.
 zVal      = cfgExp.plotting.mcSummary.zValue;
 scenarios = cfgExp.scenarios.names;

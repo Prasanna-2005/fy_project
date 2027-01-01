@@ -1,10 +1,10 @@
 """BDTR, greedy and STAR side by side: paired tests, tables and plots.
 
-Reads saved run CSVs. Writes to V2/GREEDY/results, V2/GREEDY/plots and
-V2/studies/periodic_replanning.
+Reads saved run CSVs. Writes to GREEDY/results, GREEDY/plots and
+studies/periodic_replanning.
 
 Usage (needs numpy, pandas, scipy and matplotlib):
-    python V2/studies/review_stats/compare_methods.py
+    python studies/review_stats/compare_methods.py
 """
 
 from __future__ import annotations

@@ -1,10 +1,10 @@
 """Paired statistics and plots for the BDTR vs STAR studies.
 
 Reads the saved run CSVs. Writes the official metric tables to
-V2/comparison_tables and the study tables and figures under V2/studies.
+comparison_tables and the study tables and figures under studies.
 
 Usage (needs numpy, pandas, scipy and matplotlib):
-    python V2/studies/review_stats/analyse.py
+    python studies/review_stats/analyse.py
 """
 
 from __future__ import annotations

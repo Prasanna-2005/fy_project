@@ -4,7 +4,7 @@ function run_star_mc(starMode)
 %   run_star_mc()  — runs STAR (BDTR initial allocation + STAR recovery).
 %
 % Strategy fixed at Random ('random'), interruption strength fixed at 0.55.
-% Mirrors V2/BDTR/matlab/run_bdtr_mc.m exactly.
+% Mirrors BDTR/matlab/run_bdtr_mc.m exactly.
 
 if nargin < 1 || isempty(starMode)
     starMode = 'star-realloc';  % STAR = BDTR initial allocation + STAR recovery

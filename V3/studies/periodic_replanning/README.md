@@ -1,6 +1,6 @@
 # Periodic replanning
 
-In the main results, methods replan only when a payload fails. Here STAR and the whole-fleet greedy also replan every 60, 30 or 10 s. It uses the 300 Monte Carlo missions. The option is `cfg.replanEverySec` in `V2/GREEDY/matlab/greedy_sim.m`; it is off by default.
+In the main results, methods replan only when a payload fails. Here STAR and the whole-fleet greedy also replan every 60, 30 or 10 s. It uses the 300 Monte Carlo missions. The option is `cfg.replanEverySec` in `GREEDY/matlab/greedy_sim.m`; it is off by default.
 
 Completion, %:
 
@@ -29,9 +29,9 @@ All differences are significant (Wilcoxon, Holm-corrected over 18 tests, p below
 - The simulator has no cost for replanning or for sending new plans to UAVs, so very frequent replanning looks better here than it would in practice.
 
 ```matlab
-cd('V2/studies/periodic_replanning'); run_periodic_study
+cd('studies/periodic_replanning'); run_periodic_study
 ```
 
 ```
-python V2/studies/review_stats/compare_methods.py
+python studies/review_stats/compare_methods.py
 ```

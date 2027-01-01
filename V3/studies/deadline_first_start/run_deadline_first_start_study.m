@@ -1,8 +1,8 @@
 function run_deadline_first_start_study(taskName)
 % RUN_DEADLINE_FIRST_START_STUDY  Robustness study: deadline-first start for BDTR & STAR.
 %   This is a sensitivity check, not a separate reallocation strategy.
-%   Writes CSVs and summary.txt to V2/studies/deadline_first_start/results/
-%   and figures to V2/studies/deadline_first_start/plots/.
+%   Writes CSVs and summary.txt to studies/deadline_first_start/results/
+%   and figures to studies/deadline_first_start/plots/.
 %
 %   run_deadline_first_start_study()                       run the full study sequentially
 %   run_deadline_first_start_study('all')                  same as above

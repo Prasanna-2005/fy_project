@@ -2,8 +2,8 @@ function run_do_nothing_reference(experiment, scenario)
 % RUN_DO_NOTHING_REFERENCE  Main cases with no reallocation after a failure.
 %   run_do_nothing_reference()                       every part in turn
 %   run_do_nothing_reference(experiment, scenario)   one part, e.g. ('mc', 'small')
-%   Reads V2/shared/datasets; writes only
-%   V2/studies/do_nothing_reference/results/runs_none_<experiment>_<scenario>.csv.
+%   Reads shared/datasets; writes only
+%   studies/do_nothing_reference/results/runs_none_<experiment>_<scenario>.csv.
 
 if nargin == 0
     for e = {'attack', 'mc'}

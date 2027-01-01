@@ -8,7 +8,7 @@ Our simulator adds three things that the paper's experiments do not describe: tr
 
 The choice does not create STAR's advantage. At the paper's own strengths STAR also completes more tasks in every case, by 8.8 to 19.5 percentage points. In five of the six scenario and attack combinations STAR's margin is smallest at 70%, so the strongest attacks do not favour STAR.
 
-The setting is `cfg.paperAttack` in `V2/shared/config/experiment_config.m`. Only this study reads it.
+The setting is `cfg.paperAttack` in `shared/config/experiment_config.m`. Only this study reads it.
 
 ## Results
 
@@ -44,9 +44,9 @@ Completion in %, mean over 30 seeds. The 95% CI is for the paired difference STA
 `runs_<method>_<scenario>.csv` holds one row per run. `none` is a do-nothing reference and `nofail` is BDTR with no failures. `R_task`, `R_time` and `CRI` are the paper's Eqs. 5–7 (see the [metrics README](../../shared/metrics/README.md)).
 
 ```matlab
-cd('V2/studies/paper_attack_strengths'); run_paper_attack_study
+cd('studies/paper_attack_strengths'); run_paper_attack_study
 ```
 
 ```
-python V2/studies/review_stats/analyse.py
+python studies/review_stats/analyse.py
 ```

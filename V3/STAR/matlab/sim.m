@@ -4,15 +4,15 @@ function result = sim(cfg, mode, opts)
 %   result = sim(cfg, 'star-realloc')  — same
 %   result = sim(cfg, mode, opts)  — override star_params defaults
 %
-% Mirrors V2/BDTR/matlab/sim.m: same event loop, physics, and move_fleet_step.
+% Mirrors BDTR/matlab/sim.m: same event loop, physics, and move_fleet_step.
 % Initial allocation and mid-mission arrivals use BDTR's rule; star_plan
 % runs only after a payload failure.
 %
 %   cfg.initMode: 'priority' (default) assigns highest priority first;
 %                 'deadline' assigns earliest absolute deadline first.
 %                 Applies at t=0 and to arriving tasks only; see
-%                 V2/studies/deadline_first_start/README.md.
-%   Failure causes are computed by V2/shared/metrics/classify_failures.m.
+%                 studies/deadline_first_start/README.md.
+%   Failure causes are computed by shared/metrics/classify_failures.m.
 
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
 

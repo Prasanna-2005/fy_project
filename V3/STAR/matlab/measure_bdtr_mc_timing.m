@@ -3,8 +3,8 @@ function measure_bdtr_mc_timing()
 %   on the 600 Monte Carlo runs (mc_small.mat, mc_large.mat) using the exact
 %   same per-call tic/toc scope as STAR's star_plan calls.
 %
-%   Writes V2/BDTR/results/montecarlo/bdtr_mc_timing.csv.
-%   Leaves V2/shared/ and bdtr_mc_runs.csv completely untouched.
+%   Writes BDTR/results/montecarlo/bdtr_mc_timing.csv.
+%   Leaves shared/ and bdtr_mc_runs.csv completely untouched.
 
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));

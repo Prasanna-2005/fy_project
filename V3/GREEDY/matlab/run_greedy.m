@@ -4,7 +4,7 @@ function run_greedy(algo, experiment, scenario)
 %   run_greedy(algo, experiment, scenario)   one part, e.g. ('GREEDY', 'mc', 'small')
 %   algo: 'GREEDY' (affected tasks only) or 'GREEDY-FLEET' (all waiting tasks).
 %   Same saved missions and seeds as BDTR and STAR.
-%   Writes V2/GREEDY/results/runs_<algo>_<experiment>_<scenario>.csv.
+%   Writes GREEDY/results/runs_<algo>_<experiment>_<scenario>.csv.
 
 if nargin == 0
     for a = {'GREEDY', 'GREEDY-FLEET'}

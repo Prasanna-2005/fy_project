@@ -35,9 +35,9 @@ All comparisons have a Holm-corrected Wilcoxon p below 0.001. The full table is 
 ## Rerun
 
 ```matlab
-cd('V2/studies/trigger_control'); run_trigger_control_study
+cd('studies/trigger_control'); run_trigger_control_study
 ```
 
 ```
-python V2/studies/review_stats/analyse.py
+python studies/review_stats/analyse.py
 ```

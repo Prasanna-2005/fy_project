@@ -6,7 +6,7 @@ function run_heldout_study(algo, scenario)
 %   Why: STAR's components were chosen from ablations on attack seeds 1-30, and
 %   Monte Carlo seeds 1001-1300 were viewed during development. Seeds 2001-2100
 %   were not used for any design choice. Same recipe as generate_datasets.m.
-%   Writes V2/studies/heldout_seeds/results/runs_<algo>_<scenario>.csv.
+%   Writes studies/heldout_seeds/results/runs_<algo>_<scenario>.csv.
 
 if nargin == 0
     for a = {'BDTR', 'STAR', 'GREEDY', 'GREEDY-FLEET'}

@@ -201,7 +201,7 @@ def ui_root() -> Path:
     """Return the built React frontend directory."""
     if not (FRONTEND_DIST / "index.html").is_file():
         raise FileNotFoundError(
-            "Frontend build is missing. From V2/demo/frontend run: npm install && npm run build"
+            "Frontend build is missing. From demo/frontend run: npm install && npm run build"
         )
     return FRONTEND_DIST
 

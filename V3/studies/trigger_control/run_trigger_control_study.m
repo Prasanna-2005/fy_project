@@ -9,8 +9,8 @@ function run_trigger_control_study(arm, scenario)
 %   A harmless failure removes a dummy payload ('Dummy') that no task needs, from
 %   the same UAV at the same time as the real failure. Each method is triggered at
 %   the usual moments, but no capability is lost. No algorithm code is changed.
-%   Uses the 300 Monte Carlo cases per scenario (V2/shared/datasets, read only).
-%   Writes V2/studies/trigger_control/results/runs_<arm>_<scenario>.csv.
+%   Uses the 300 Monte Carlo cases per scenario (shared/datasets, read only).
+%   Writes studies/trigger_control/results/runs_<arm>_<scenario>.csv.
 
 if nargin == 0
     for a = {'NOFAIL', 'BDTR_NULL', 'STAR_NULL'}

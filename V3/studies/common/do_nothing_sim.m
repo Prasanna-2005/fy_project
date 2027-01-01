@@ -2,7 +2,7 @@ function result = do_nothing_sim(cfg)
 % DO_NOTHING_SIM  Reference run with no reallocation after a payload failure.
 %   Needed for the BDTR paper's "Throughput Recovery" (compared with a
 %   do-nothing baseline, Fig. 6b). Same start, arrivals, deadlines and physics
-%   as V2/BDTR/matlab/sim.m, which must be on the path for move_fleet_step.
+%   as BDTR/matlab/sim.m, which must be on the path for move_fleet_step.
 %   When a payload fails, tasks that need it are dropped from that UAV's queue
 %   and never reassigned; the UAV continues with the tasks it can still do.
 %   With no failures this must equal BDTR exactly (checked by the studies).

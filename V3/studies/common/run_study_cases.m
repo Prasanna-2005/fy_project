@@ -1,11 +1,11 @@
 function T = run_study_cases(items, algo, window, withOwnMetrics)
 % RUN_STUDY_CASES  Run saved cases for one method and return one row per run.
-%   items:  struct array in the format of V2/shared/datasets/*.mat ('runs')
+%   items:  struct array in the format of shared/datasets/*.mat ('runs')
 %   algo:   'BDTR', 'STAR', 'NONE' (do-nothing reference), 'GREEDY', 'GREEDY-FLEET',
 %           or 'STAR-PERIODIC' (STAR's planner in greedy_sim, for cfg.replanEverySec)
 %   window: attack window in seconds, copied into the output
 %   withOwnMetrics: optional, default false. Adds this project's own scores under
-%           clear names (used only by V2/studies/own_metrics/).
+%           clear names (used only by studies/own_metrics/).
 %   Columns: the main result columns, with R_task, R_time and CRI as the BDTR
 %   paper's Eqs. 5-7, plus the values behind them. Writes no files.
 %   Use one MATLAB process per method: both methods have a function named sim.

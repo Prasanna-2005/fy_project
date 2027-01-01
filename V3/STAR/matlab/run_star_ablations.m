@@ -8,7 +8,7 @@ function run_star_ablations(variantIdx, outSuffix)
 %     30 seeds x 3 strategies x 2 strengths x 2 scenarios = 360 runs/variant
 %     4 variants x 360 = 1,440 total runs
 %
-%   Writes V2/STAR/results/ablations/star_ablation_runs.csv.
+%   Writes STAR/results/ablations/star_ablation_runs.csv.
 
 starDir = fileparts(mfilename('fullpath'));
 rootDir = fileparts(fileparts(starDir));

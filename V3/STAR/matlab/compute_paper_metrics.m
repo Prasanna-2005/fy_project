@@ -2,7 +2,7 @@ function pm = compute_paper_metrics(tasks, events, cfg, tEnd)
 % COMPUTE_PAPER_METRICS  STAR mission resilience metrics, based on
 %   NOTE: despite the names, these are this project's own scores, not the paper's
 %   equations. sim.m calls this file, so it stays here. The main results use
-%   V2/shared/metrics/official_metrics.m instead; see V2/studies/own_metrics/.
+%   shared/metrics/official_metrics.m instead; see studies/own_metrics/.
 %
 %   Zeng et al. (IEEE Systems Journal, 2026) Eqs. 5 and 7, with a
 %   completion-time measure for R_time.

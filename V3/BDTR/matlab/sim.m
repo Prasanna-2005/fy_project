@@ -5,8 +5,8 @@ function result = sim(cfg, strategy)
 %   cfg.initMode: 'priority' (default) assigns highest priority first;
 %                 'deadline' assigns earliest absolute deadline first.
 %                 Applies at t=0 and to arriving tasks only; see
-%                 V2/studies/deadline_first_start/README.md.
-%   Failure causes are computed by V2/shared/metrics/classify_failures.m.
+%                 studies/deadline_first_start/README.md.
+%   Failure causes are computed by shared/metrics/classify_failures.m.
 
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', '..', 'shared', 'metrics'));
 

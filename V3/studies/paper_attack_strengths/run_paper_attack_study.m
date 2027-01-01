@@ -7,10 +7,10 @@ function run_paper_attack_study(algo, scenario)
 %
 %   Settings come from cfg.paperAttack in experiment_config.m, which the main
 %   experiments ignore. Seeds, tasks, start, attack window and recipe are those of
-%   V2/shared/generators/generate_datasets.m. Cases are built in memory, so
-%   V2/shared/datasets and the main results are not touched.
-%   Writes only V2/studies/paper_attack_strengths/results/runs_<algo>_<scenario>.csv.
-%   Then run: V2/studies/review_stats/analyse.py (summary, statistics, plots).
+%   shared/generators/generate_datasets.m. Cases are built in memory, so
+%   shared/datasets and the main results are not touched.
+%   Writes only studies/paper_attack_strengths/results/runs_<algo>_<scenario>.csv.
+%   Then run: studies/review_stats/analyse.py (summary, statistics, plots).
 
 if nargin == 0
     for a = {'BDTR', 'STAR', 'NONE', 'NOFAIL'}

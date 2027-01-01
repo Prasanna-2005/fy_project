@@ -16,9 +16,9 @@ Mean throughput after the first failure, as a gain over doing nothing. Attack ru
 Throughput here depends on which UAVs have tasks queued. It also falls when tasks expire or a UAV finishes early, so completion remains the headline metric.
 
 ```matlab
-cd('V2/studies/do_nothing_reference'); run_do_nothing_reference
+cd('studies/do_nothing_reference'); run_do_nothing_reference
 ```
 
 ```
-python V2/studies/review_stats/analyse.py
+python studies/review_stats/analyse.py
 ```

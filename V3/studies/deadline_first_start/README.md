@@ -17,7 +17,7 @@ A reviewer questioned whether the baseline was fair. BDTR assigns tasks by prior
 
 ## What changed in the code
 
-`V2/BDTR/matlab/sim.m` and `V2/STAR/matlab/sim.m` accept an optional `cfg.initMode`:
+`BDTR/matlab/sim.m` and `STAR/matlab/sim.m` accept an optional `cfg.initMode`:
 
 - `'priority'` (default, also used when the field is absent)
 - `'deadline'` (deadline-first start)
@@ -104,7 +104,7 @@ Monte Carlo values are mean ± standard deviation.
 
 ### Failure causes
 
-Totals across runs. Impossible tasks are determined only from the scenario data (`V2/shared/metrics/classify_failures.m`), so the count is the same for both algorithms and both starts. Feasible completion = completed / (total − impossible). No tasks were unfinished.
+Totals across runs. Impossible tasks are determined only from the scenario data (`shared/metrics/classify_failures.m`), so the count is the same for both algorithms and both starts. Feasible completion = completed / (total − impossible). No tasks were unfinished.
 
 "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the required payload could finish the task if it had nothing else to do, flying straight from its t=0 position and ignoring queues and other tasks. Only clearly hopeless tasks are excluded, so the feasible denominator is as large as possible. Feasible completion therefore means completion over tasks that were not provably impossible, not completion over truly achievable tasks. This definition is identical for both algorithms, and raw completion remains the headline metric.
 

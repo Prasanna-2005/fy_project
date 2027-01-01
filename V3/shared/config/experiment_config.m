@@ -84,7 +84,7 @@ cfg.strategies = struct( ...
 % ---- Experiment 1: Attack Robustness (3 strategies x 3 strengths x 30 seeds) ----
 % The BDTR paper uses 20/30/40%. This simulator adds travel, staggered releases
 % and hard deadlines, so the main setup uses stronger attacks to stress-test both
-% methods. The paper's strengths are in V2/studies/paper_attack_strengths/.
+% methods. The paper's strengths are in studies/paper_attack_strengths/.
 cfg.attack = struct( ...
     'experimentName', 'attack', ...
     'strengths',      [0.40, 0.55, 0.70], ... % fractions only: 0 < strength < 1
@@ -95,7 +95,7 @@ cfg.attack = struct( ...
     'seeds',          1:30);
 
 % ---- OPT-IN: BDTR paper attack strengths (Zeng et al. 2026, Sec. V-A) ----
-% Used only by V2/studies/paper_attack_strengths/. The main runners, dataset
+% Used only by studies/paper_attack_strengths/. The main runners, dataset
 % generator and plots read cfg.attack above and ignore this block.
 % Small has 8 slots, so 20% and 30% both round to 2 lost slots (same runs).
 cfg.paperAttack = struct( ...
@@ -125,9 +125,9 @@ cfg.seeding = struct( ...
 
 % ---- Metrics & Outcomes ----
 % Headline: completionRate and nDeadlineMiss. Resilience: R_task, R_time and CRI are
-% the BDTR paper's Eqs. 5-7 (V2/shared/metrics/README.md).
+% the BDTR paper's Eqs. 5-7 (shared/metrics/README.md).
 % completionRateFeasible = completed / (total - impossible).
-% Impossible tasks depend only on scenario data: V2/shared/metrics/classify_failures.m.
+% Impossible tasks depend only on scenario data: shared/metrics/classify_failures.m.
 %
 % "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
 % required payload could finish the task if it had nothing else to do, flying straight from
@@ -137,7 +137,7 @@ cfg.seeding = struct( ...
 % over truly achievable tasks. This definition is identical for both algorithms, and raw
 % completion remains the headline metric.
 % Main experiments use the default priority start; the optional deadline-first
-% start (cfg.initMode = 'deadline') is documented in V2/studies/deadline_first_start/.
+% start (cfg.initMode = 'deadline') is documented in studies/deadline_first_start/.
 cfg.metrics = struct( ...
     'recorded',  {{'feasibilityRate', 'completionRate', 'failedRate', 'unfinishedRate', ...
                    'reallocationCount', 'preemptionCount', 'meanCompletionTime', ...

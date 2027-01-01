@@ -14,9 +14,9 @@ The margins agree, so there is no sign that the main result depends on the seeds
 `results/summary.csv` also has the attack experiment averaged per seed.
 
 ```matlab
-cd('V2/studies/heldout_seeds'); run_heldout_study
+cd('studies/heldout_seeds'); run_heldout_study
 ```
 
 ```
-python V2/studies/review_stats/analyse.py
+python studies/review_stats/analyse.py
 ```

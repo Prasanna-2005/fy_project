@@ -66,7 +66,7 @@ Means. The difference is STAR − BDTR with a paired 95% CI. Attack runs are fir
 
 STAR is better on completion, deadline misses, R_task and CRI everywhere. On R_time it is slightly **worse** in Large, about equal in Attack Small and only just better in Monte Carlo Small.
 
-Tables: `V2/comparison_tables/official_metrics_summary.csv` and `r_task_above_1.csv`, written by `V2/studies/review_stats/analyse.py`.
+Tables: `comparison_tables/official_metrics_summary.csv` and `r_task_above_1.csv`, written by `studies/review_stats/analyse.py`.
 
 ## Limits of Eqs. 5–7 in this setup
 
@@ -74,4 +74,4 @@ Tables: `V2/comparison_tables/official_metrics_summary.csv` and `r_task_above_1.
 - With several failures, recovery cannot end before the last failure for any method. `R_time` then mostly shows when the failures happened.
 - The per-UAV resilience in the paper's Figs. 9–10 has no formula, so it is not computed.
 
-This project's own earlier scores are kept in [`V2/studies/own_metrics`](../../studies/own_metrics/README.md).
+This project's own earlier scores are kept in [`studies/own_metrics`](../../studies/own_metrics/README.md).

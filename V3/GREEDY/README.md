@@ -66,12 +66,12 @@ This does not show why the greedy rule is slightly better. Possible reasons are 
 `matlab/greedy_plan.m` is the rule. `matlab/greedy_sim.m` is a copy of STAR's simulator with only the planner call changed. `verify_greedy.m` checks that it reproduces STAR exactly with STAR's planner, matches BDTR before the first failure and without failures, and only makes plans that meet deadlines.
 
 ```matlab
-cd('V2/GREEDY/matlab'); verify_greedy; run_greedy
-cd('V2/studies/heldout_seeds'); run_heldout_study
+cd('GREEDY/matlab'); verify_greedy; run_greedy
+cd('studies/heldout_seeds'); run_heldout_study
 ```
 
 ```
-python V2/studies/review_stats/compare_methods.py
+python studies/review_stats/compare_methods.py
 ```
 
 Tables: `results/summary_means.csv`, `summary_tests.csv` (all metrics) and `summary_attack_cells.csv`.

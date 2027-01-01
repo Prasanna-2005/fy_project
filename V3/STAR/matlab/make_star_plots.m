@@ -1,12 +1,12 @@
 function make_star_plots(mode, outPlotDir)
-% MAKE_STAR_PLOTS  Generate STAR's own individual experiment plots in V2/STAR/plots/.
-%   Mirrors V2/BDTR/plots/ (fig1..fig4) plus fig_star_ablations.png.
-%   Uses only the label "STAR" everywhere (no BDTR comparisons inside V2/STAR/plots/).
+% MAKE_STAR_PLOTS  Generate STAR's own individual experiment plots in STAR/plots/.
+%   Mirrors BDTR/plots/ (fig1..fig4) plus fig_star_ablations.png.
+%   Uses only the label "STAR" everywhere (no BDTR comparisons inside STAR/plots/).
 %   Optional mode: 'all' (default), 'ablations' (only fig_star_ablations), or 'heatmaps' (regenerates mean-only fig1_attack_heatmap.png
-%   for both STAR and BDTR without altering V2/shared/ or other existing plots).
+%   for both STAR and BDTR without altering shared/ or other existing plots).
 %
-%   Optional outPlotDir: write to another folder (default V2/STAR/plots).
-%   R_task, R_time and CRI are the BDTR paper's Eqs. 5-7 (V2/shared/metrics/README.md).
+%   Optional outPlotDir: write to another folder (default STAR/plots).
+%   R_task, R_time and CRI are the BDTR paper's Eqs. 5-7 (shared/metrics/README.md).
 %
 %   "Impossible" is an optimistic (generous) bound: it asks whether any drone carrying the
 %   required payload could finish the task if it had nothing else to do, flying straight from
@@ -244,7 +244,7 @@ end
 %% ======================= FIG 3: MC METRICS SUMMARY =======================
 function files = plotFig3MCMetrics(T, cfgExp, outDir, algoStr)
 % Monte Carlo means +/- 95% CI: completion, completion over feasible tasks
-% (V2/shared/metrics/classify_failures.m),
+% (shared/metrics/classify_failures.m),
 % deadline-miss rate, and the BDTR paper's R_task, R_time and CRI.
 zVal      = cfgExp.plotting.mcSummary.zValue;
 scenarios = cfgExp.scenarios.names;

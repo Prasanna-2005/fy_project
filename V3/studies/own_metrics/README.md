@@ -42,9 +42,9 @@ Means. The difference is STAR − BDTR with a paired 95% CI; attack runs are ave
 ## Rerun
 
 ```matlab
-cd('V2/studies/own_metrics'); run_own_metrics_study
+cd('studies/own_metrics'); run_own_metrics_study
 ```
 
 ```
-python V2/studies/review_stats/analyse.py
+python studies/review_stats/analyse.py
 ```

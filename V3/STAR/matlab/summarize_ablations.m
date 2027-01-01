@@ -11,7 +11,7 @@ function S = summarize_ablations()
 %
 %   dCRI is the change in the BDTR paper's Eq. 7.
 %   Writes STAR/results/ablations/star_ablation_summary_wilcoxon.csv.
-%   Feasible completion uses V2/shared/metrics/classify_failures.m.
+%   Feasible completion uses shared/metrics/classify_failures.m.
 
 T_CRIT_DF29 = 2.045230;   % two-sided 95%, 30 seeds
 starDir = fileparts(mfilename('fullpath'));
