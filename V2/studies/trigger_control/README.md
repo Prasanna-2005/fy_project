@@ -30,7 +30,7 @@ All comparisons have a Holm-corrected Wilcoxon p below 0.001. The full table is 
 - STAR's margin is about as large when no capability is lost. Most of its advantage over BDTR comes from deadline-aware replanning at the failure times, not from handling the lost payload.
 - STAR does not lose clearly less than BDTR when payloads really fail: it loses more in Small and slightly less in Large. STAR starts near 100% in the harmless case, so it also has more to lose.
 - The completion results do not change. The explanation does: describe STAR as deadline-aware replanning triggered by failures.
-- The next test was a baseline that also replans with deadlines. It confirms this reading: a simple whole-fleet greedy rule matches and slightly beats STAR ([greedy README](../../GREEDY/README.md)).
+- A fair next test is a baseline that also replans with deadlines, such as greedy or earliest-deadline-first re-insertion.
 
 ## Rerun
 

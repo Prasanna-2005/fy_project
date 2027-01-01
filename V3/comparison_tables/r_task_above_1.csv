@@ -1,0 +1,5 @@
+data,bdtr_runs_R_task_above_1,star_runs_R_task_above_1,runs
+Monte Carlo small,0,24,300
+Monte Carlo large,0,99,300
+Attack small,0,15,270
+Attack large,0,55,270

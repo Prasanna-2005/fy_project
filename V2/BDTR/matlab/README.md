@@ -8,8 +8,6 @@ Robustness studies (all separate from the main results):
 - [Own metrics](../../studies/own_metrics/README.md): this project's own secondary scores.
 - [Harmless failures](../../studies/trigger_control/README.md): how much of STAR's gain is replanning rather than recovery.
 - [Held-out seeds](../../studies/heldout_seeds/README.md): 100 seeds not used in development.
-- [Greedy baseline](../../GREEDY/README.md): a deadline-aware baseline. With the same scope as STAR it completes about 1 pp more tasks.
-- [Periodic replanning](../../studies/periodic_replanning/README.md): replanning on a timer.
 
 ## 1. File Roles
 

@@ -1,0 +1,5 @@
+data,metric,bdtr,star,n,diff,ci_low,ci_high,cohen_dz,rank_biserial,wins,ties,losses,p_wilcoxon,p_holm
+Monte Carlo small,Throughput gain over do-nothing,0.0443585,0.0790968,300,0.0347383,0.0318982,0.0375783,1.38973,0.979491,285,0,15,6.05421e-49,2.42169e-48
+Monte Carlo large,Throughput gain over do-nothing,0.0995505,0.124218,300,0.0246678,0.0205922,0.0287433,0.687684,0.682879,229,0,71,1.16671e-24,3.50014e-24
+Attack small,Throughput gain over do-nothing,0.0382155,0.0660753,30,0.0278599,0.0246102,0.0311095,3.20131,1,30,0,0,1.82537e-06,3.65074e-06
+Attack large,Throughput gain over do-nothing,0.0736476,0.0799983,30,0.00635063,0.000740491,0.0119608,0.422693,0.47957,21,0,9,0.0224253,0.0224253

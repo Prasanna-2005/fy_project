@@ -1,0 +1,35 @@
+function sp = star_params(overrides)
+% STAR_PARAMS  Centralized default hyperparameters & ablation flags for STAR.
+%
+%   sp = star_params()           returns all defaults
+%   sp = star_params(overrides)  merges struct 'overrides' on top of defaults
+
+sp = struct();
+
+% ---- Hyperparameters (fixed across all seeds) ----
+sp.mu       = 1.0;    % slack urgency multiplier
+sp.lambda_m = 2.0;    % migration penalty
+sp.tau_bar  = 20.0;   % nominal mean execution time (seconds)
+sp.eps_tol  = 1e-6;   % lexicographic improvement tolerance
+sp.B        = 3;      % max relocation candidates per UAV in Phase B
+sp.D_max    = 2;      % max relocation chain depth in Phase B
+sp.W        = 4;      % intra-queue resequencing half-window in Phase C
+sp.m_max    = 3;      % max refinement moves per task; loop cap = m_max * N_K
+
+% ---- Ablation Flags ----
+sp.screenScope    = 'all';     % 'all' or 'affected'
+sp.allowDisplace  = true;      % Phase B Pass 2
+sp.enableRefine   = true;      % Phase C
+sp.traceRefine    = false;     % Optional: record Lambda trace in Phase C
+
+% ---- Override merging ----
+if nargin >= 1 && isstruct(overrides)
+    fns = fieldnames(overrides);
+    for f = 1:numel(fns)
+        if ~isfield(sp, fns{f})
+            error('star_params:unknownOption', 'Unknown STAR option "%s".', fns{f});
+        end
+        sp.(fns{f}) = overrides.(fns{f});
+    end
+end
+end
