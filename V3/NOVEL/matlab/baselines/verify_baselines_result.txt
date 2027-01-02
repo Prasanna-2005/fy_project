@@ -1,0 +1,43 @@
+verify_baselines, branch v3-novel, planner novel_plan.m frozen at ef72cad (only a comment changed since).
+Command: matlab -batch "verify_baselines" in V3/NOVEL/matlab/baselines, Saturday 2 Jan 2027.
+Triggers: release = failures + each release; p10 = failures + every 10 s. Check 1 covers all five triggers.
+
+1. Counting copies reproduce the frozen planners
+  [PASS] small run 1 trigger 1: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 1 trigger 2: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 1 trigger 3: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 1 trigger 4: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 1 trigger 5: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 2 trigger 1: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 2 trigger 2: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 2 trigger 3: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 2 trigger 4: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] small run 2 trigger 5: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 1 trigger 1: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 1 trigger 2: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 1 trigger 3: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 1 trigger 4: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 1 trigger 5: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 2 trigger 1: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 2 trigger 2: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 2 trigger 3: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 2 trigger 4: counted NOVEL = NOVEL, counted greedy = greedy
+  [PASS] large run 2 trigger 5: counted NOVEL = NOVEL, counted greedy = greedy
+2-4. Determinism, validity and work matching
+  [PASS] small release novel        calls  189, deterministic, queues valid
+  [PASS] small release greedy-fleet calls  189, deterministic, queues valid
+  [PASS] small release ms-greedy    calls  189, deterministic, queues valid, work/target 1.058 (min per call 1.001)
+  [PASS] small release plain-lns    calls  189, deterministic, queues valid, work/target 1.049 (min per call 1.000)
+  [PASS] small p10 novel        calls  284, deterministic, queues valid
+  [PASS] small p10 greedy-fleet calls  284, deterministic, queues valid
+  [PASS] small p10 ms-greedy    calls  284, deterministic, queues valid, work/target 1.022 (min per call 0.003)
+  [PASS] small p10 plain-lns    calls  284, deterministic, queues valid, work/target 1.043 (min per call 0.000)
+  [PASS] large release novel        calls  273, deterministic, queues valid
+  [PASS] large release greedy-fleet calls  273, deterministic, queues valid
+  [PASS] large release ms-greedy    calls  273, deterministic, queues valid, work/target 1.077 (min per call 1.000)
+  [PASS] large release plain-lns    calls  273, deterministic, queues valid, work/target 1.035 (min per call 1.000)
+  [PASS] large p10 novel        calls  310, deterministic, queues valid
+  [PASS] large p10 greedy-fleet calls  310, deterministic, queues valid
+  [PASS] large p10 ms-greedy    calls  310, deterministic, queues valid, work/target 1.048 (min per call 0.006)
+  [PASS] large p10 plain-lns    calls  310, deterministic, queues valid, work/target 1.041 (min per call 0.000)
+VERIFY_BASELINES PASSED

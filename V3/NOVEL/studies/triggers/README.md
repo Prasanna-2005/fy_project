@@ -107,7 +107,8 @@ all 20 checks (Small and Large, runs 1 and 2, all five triggers) passed.
 ## Not run
 
 The optional equal-compute baselines (multi-start randomised greedy and plain LNS) and the
-300-run ablations were not run in this study. NOVEL uses more computation than the greedy
+300-run ablations were not run in this study.
+They were run afterwards on the same seeds; see [studies/final](../final/README.md). NOVEL uses more computation than the greedy
 baseline compared here.
 
 ## Files
