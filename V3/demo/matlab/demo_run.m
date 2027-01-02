@@ -1,13 +1,14 @@
 function logOut = demo_run(cfg, method)
 % DEMO_RUN  Run BDTR and/or STAR with tracing on and return a replay log.
-%   method: 'bdtr', 'star', or 'both'
+%   method: 'bdtr', 'star', or 'both'; also 'novel' (NOVEL planner) and
+%   'greedy-fleet' (whole-fleet greedy), both through NOVEL/matlab/novel_sim.
 
 if nargin < 2 || isempty(method)
     method = 'both';
 end
 method = lower(char(string(method)));
-if ~ismember(method, {'bdtr', 'star', 'both'})
-    error('demo_run:badMethod', 'method must be bdtr, star, or both.');
+if ~ismember(method, {'bdtr', 'star', 'both', 'novel', 'greedy-fleet'})
+    error('demo_run:badMethod', 'method must be bdtr, star, both, novel, or greedy-fleet.');
 end
 
 thisDir = fileparts(mfilename('fullpath'));
@@ -37,6 +38,12 @@ end
 if strcmp(method, 'star') || strcmp(method, 'both')
     logOut.runs.star = runOne(cfg, 'star', bdtrDir, starDir);
 end
+if strcmp(method, 'novel')
+    logOut.runs.novel = runOne(cfg, 'novel', bdtrDir, starDir);
+end
+if strcmp(method, 'greedy-fleet')
+    logOut.runs.greedyFleet = runOne(cfg, 'greedy-fleet', bdtrDir, starDir);
+end
 end
 
 function runLog = runOne(cfg, which, bdtrDir, starDir)
@@ -48,6 +55,21 @@ if strcmp(which, 'bdtr')
     clear sim;
     result = sim(cfg, 'bdtr');
     label = 'BDTR';
+elseif strcmp(which, 'novel') || strcmp(which, 'greedy-fleet')
+    % Same result struct as sim (uavs, tasks, events, metrics, trace): novel_sim is
+    % a copy of greedy_sim, which is a copy of STAR's sim.
+    v3Dir = fileparts(fileparts(bdtrDir));   % bdtrDir = V3/BDTR/matlab
+    addpath(bdtrDir);   % shared physics (move_fleet_step and helpers)
+    addpath(fullfile(v3Dir, 'GREEDY', 'matlab'), fullfile(v3Dir, 'NOVEL', 'matlab'));
+    if strcmp(which, 'novel')
+        cfg.novelSeed = 1;
+        if isfield(cfg, 'demoSeed') && ~isempty(cfg.demoSeed), cfg.novelSeed = cfg.demoSeed; end
+        result = novel_sim(cfg, 'novel');
+        label = 'NOVEL';
+    else
+        result = novel_sim(cfg, 'greedy-fleet');
+        label = 'GREEDY-FLEET';
+    end
 else
     if contains(path, bdtrDir)
         rmpath(bdtrDir);
@@ -291,6 +313,10 @@ function txt = reassignText(ev, strategy)
 algo = 'BDTR';
 if contains(lower(char(string(strategy))), 'star')
     algo = 'STAR';
+elseif strcmpi(char(string(strategy)), 'novel')
+    algo = 'NOVEL';
+elseif strcmpi(char(string(strategy)), 'greedy-fleet')
+    algo = 'GREEDY-FLEET';
 end
 if ev.newUAV > 0 && ev.oldUAV > 0
     txt = sprintf('t=%gs: %s moved task %d from drone %d to drone %d (%s)', ...
