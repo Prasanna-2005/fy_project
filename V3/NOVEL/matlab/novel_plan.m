@@ -231,7 +231,7 @@ planLog.novel.finalOnTime = nCur;
             switch P.dropOrder
                 case 'slack'      % most slack first: cheap to lose, frees time
                     key(jj) = -slack(d);
-                case 'long'       % longest execution first (Moore-Hodgson drops the longest)
+                case 'long'       % longest execution first (only an ordering of the removal candidates)
                     key(jj) = -execT(d);
                 case 'late'       % latest deadline first
                     key(jj) = -lastOk(d);

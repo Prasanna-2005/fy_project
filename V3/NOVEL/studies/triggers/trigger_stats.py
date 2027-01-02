@@ -73,15 +73,45 @@ def main():
                              "greedy_plan_ms_p95_median": g.solver_ms_p95.median(),
                              "method_deadline_misses": int(t.nDeadlineMiss.sum()),
                              "greedy_deadline_misses": int(g.nDeadlineMiss.sum()),
-                             "method_R_time": t.R_time.mean(), "greedy_R_time": g.R_time.mean()})
+                             "method_R_time": t.R_time.mean(), "greedy_R_time": g.R_time.mean(),
+            "method_CRI": t.CRI.mean(), "greedy_CRI": g.CRI.mean()})
+    # dz: paired Cohen's dz of the completion difference (mean / SD of the per-seed differences)
     s = pd.DataFrame(rows)
     main_mask = s.method == "novel"
     assert main_mask.sum() == 10
+    dzs = []
+    for _, row in s.iterrows():
+        trig = {v: k for k, v in LABEL.items()}[row.trigger]
+        t = pd.read_csv(OUT / f"runs_{row.method}_{trig}_{row.scenario}.csv").sort_values("seed")
+        g = pd.read_csv(OUT / f"runs_greedy-fleet_{trig}_{row.scenario}.csv").sort_values("seed")
+        d = 100 * (t.completionRate.to_numpy() - g.completionRate.to_numpy())
+        dzs.append(d.mean() / d.std(ddof=1))
+    s["dz"] = dzs
     s["p_holm"] = np.nan
     s.loc[main_mask, "p_holm"] = holm(s.loc[main_mask, "p"].to_numpy())
     s.to_csv(OUT / "summary_triggers.csv", index=False)
     pd.set_option("display.width", 250); pd.set_option("display.max_rows", 200)
     print(s.round(3).to_string(index=False))
+
+    # Best trigger per scenario, NOVEL: paired comparison of the two best triggers.
+    # These two tests are descriptive and are NOT part of the Holm family above.
+    best = []
+    for sc, a, b in (("small", "release", "p10"), ("large", "p10", "release")):
+        x = pd.read_csv(OUT / f"runs_novel_{a}_{sc}.csv").sort_values("seed")
+        y = pd.read_csv(OUT / f"runs_novel_{b}_{sc}.csv").sort_values("seed")
+        assert (x.seed.to_numpy() == y.seed.to_numpy()).all()
+        d = 100 * (x.completionRate.to_numpy() - y.completionRate.to_numpy())
+        r = paired(d, np.random.default_rng(20270102))
+        best.append({"scenario": sc, "comparison": f"NOVEL {LABEL[a]} - NOVEL {LABEL[b]}",
+                     "pct_a": 100 * x.completionRate.mean(), "pct_b": 100 * y.completionRate.mean(), **r,
+                     "dz": d.mean() / d.std(ddof=1)})
+    bt = pd.DataFrame(best)
+    bt.to_csv(OUT / "best_trigger_tests.csv", index=False)
+    print(bt.round(4).to_string(index=False))
+
+    # Median plan-time ratio NOVEL / greedy
+    s["plan_ms_ratio"] = s.method_plan_ms_median / s.greedy_plan_ms_median
+    print(s[["scenario", "trigger", "plan_ms_ratio", "dz"]].round(3).to_string(index=False))
 
 
 if __name__ == "__main__":

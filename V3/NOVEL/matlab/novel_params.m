@@ -14,7 +14,7 @@ function p = novel_params(overrides)
 p = struct();
 
 % ---- Component switches ----
-p.useRegret   = true;
+p.useRegret   = true;   % unused / deprecated: kept so old ablation structs still load
 p.useDrop     = true;
 p.useScarcity = true;
 p.useLNS      = true;

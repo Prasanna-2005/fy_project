@@ -6,8 +6,10 @@ function result = novel_sim(cfg, mode, opts)
 %   mode 'greedy-fleet'  whole-fleet greedy inside this same engine (reference)
 %        'greedy'        affected-only greedy inside this same engine
 %
-%   Copied from GREEDY/matlab/greedy_sim.m. The ONLY change is the planner call
-%   in the nested function replan (and the extra opts argument): same start,
+%   Copied from GREEDY/matlab/greedy_sim.m. The changes are the planner call
+%   in the nested function replan, the extra opts argument (novel_params overrides),
+%   and the extra modes 'greedy-fleet' and 'greedy', which run greedy_plan inside
+%   this engine. Apart from that it has the same start,
 %   arrivals, failure trigger, deadlines, physics, trace and metrics.
 %   verify_novel checks that mode 'greedy-fleet' gives exactly greedy_sim's results.
 %   Needs BDTR/matlab or STAR/matlab on the path for the shared physics

@@ -1,0 +1,25 @@
+verify_novel on branch v3-novel, commit a40d28b (planner novel_plan.m unchanged since the freeze ef72cad).
+Command: matlab -batch "verify_novel" in V3/NOVEL/matlab, Saturday 2 Jan 2027.
+Triggers checked: 1 failures only, 2 failures + each release, 3 every 60 s, 4 every 30 s, 5 every 10 s; Small and Large, runs 1 and 2.
+
+[PASS] small run 1 trigger 1: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.7750, novel 0.7750
+[PASS] small run 1 trigger 2: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8750, novel 0.8750
+[PASS] small run 1 trigger 3: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8375, novel 0.8750
+[PASS] small run 1 trigger 4: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8875, novel 0.8875
+[PASS] small run 1 trigger 5: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8750, novel 0.8750
+[PASS] small run 2 trigger 1: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8500, novel 0.8625
+[PASS] small run 2 trigger 2: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9375, novel 0.9250
+[PASS] small run 2 trigger 3: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8875, novel 0.8875
+[PASS] small run 2 trigger 4: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8750, novel 0.9125
+[PASS] small run 2 trigger 5: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9250, novel 0.9125
+[PASS] large run 1 trigger 1: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8167, novel 0.8333
+[PASS] large run 1 trigger 2: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8667, novel 0.8833
+[PASS] large run 1 trigger 3: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8250, novel 0.8167
+[PASS] large run 1 trigger 4: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8417, novel 0.8667
+[PASS] large run 1 trigger 5: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.8667, novel 0.8750
+[PASS] large run 2 trigger 1: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9583, novel 0.9500
+[PASS] large run 2 trigger 2: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9750, novel 0.9750
+[PASS] large run 2 trigger 3: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9750, novel 0.9833
+[PASS] large run 2 trigger 4: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9917, novel 0.9917
+[PASS] large run 2 trigger 5: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy 0.9750, novel 0.9833
+VERIFY_NOVEL PASSED

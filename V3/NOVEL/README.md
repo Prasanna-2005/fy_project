@@ -1,4 +1,4 @@
-# NOVEL: greedy-seeded replanner with dropping, regret insertion and ruin-and-recreate
+# NOVEL: greedy-seeded replanner with ejection moves, regret-2 insertion and ruin-and-recreate
 
 **Current comparison:** [fresh-seed study with matched replanning triggers](studies/triggers/README.md).
 The results below are from the earlier evaluation, which replanned only on payload failures.
@@ -8,7 +8,16 @@ Centralised replanner for UAV swarm task reallocation with heterogeneous payload
 failures and hard deadlines. It is compared with the whole-fleet deadline-first
 greedy baseline in `GREEDY/` on the same simulator, missions, seeds and metrics.
 
-## Result
+## Earlier evaluation (pre-freeze, failures only)
+
+**These tables are the earlier evaluation, committed in `4763391`, before `ef72cad` changed
+`novel_plan.m` (release trigger for both engines, removal of the no-op regret step). They
+replan only on payload failures. The headline results are now the fresh-seed study with
+matched replanning triggers: [studies/triggers/README.md](studies/triggers/README.md).
+The equal-compute baselines and the 300-run ablations are in
+[studies/final/README.md](studies/final/README.md).
+
+Completion is the declared headline metric.
 
 NOVEL completes more tasks on time than whole-fleet greedy in every data set.
 Paired difference in completion (percentage points), bootstrap 95% CI, wins/ties/losses,
@@ -52,7 +61,12 @@ machine, so treat them as indicative): NOVEL about 47-72 ms, whole-fleet greedy
 about 4-7 ms, STAR about 15-44 ms. NOVEL is slower than greedy but stays well
 under a second per replan.
 
-## Ablations
+## Ablations (superseded)
+
+**Superseded** by the 300-run ablations on fresh seeds in [studies/final/README.md](studies/final/README.md).
+The row "Without regret-2 insertion" is the earlier NO-REGRET variant. It switched off only
+the separate regret step, which was a no-op (`useRegret` is unused), so it could not differ
+from full NOVEL. Regret-2 insertion itself is tested by REGRETK1 (cheapest insertion).
 
 First 30 Monte Carlo runs of each scenario, completion difference to whole-fleet greedy (pp):
 
@@ -97,8 +111,10 @@ The earlier separate regret-insertion step before dropping was a no-op and has b
 the earlier ablation labelled NO-REGRET switched off only that step.
 
 The final plan is never worse than the greedy start on the internal objective
-(planned on-time tasks). The timing model, deadline rule and locked active task are
-exactly greedy's.
+(planned on-time tasks). This does **not** mean mission completion is never worse:
+later releases and failures change the situation, and in the fresh-seed trigger study
+NOVEL completed fewer tasks than whole-fleet greedy on 32 to 69 of the 300 missions in
+each cell. The timing model, deadline rule and locked active task are exactly greedy's.
 
 The LNS budget is counted in queue evaluations (`budgetMode = 'work'`), so the same
 seed always gives the same plan. `verify_novel` checks this.
@@ -121,7 +137,7 @@ NOVEL was designed. Seeds 4001-4300 in `studies/triggers` are fresh.
 |---|---|
 | `matlab/novel_plan.m` | The planner. |
 | `matlab/novel_params.m` | Parameters and ablation switches. |
-| `matlab/novel_sim.m` | Copy of `GREEDY/matlab/greedy_sim.m`; only the planner call differs. |
+| `matlab/novel_sim.m` | Copy of `GREEDY/matlab/greedy_sim.m`. Besides the planner call it adds the `opts` argument and the modes 'greedy-fleet' and 'greedy'. |
 | `matlab/novel_run_cases.m` | Runs cases for NOVEL, GREEDY-FLEET, GREEDY, BDTR, STAR (parfor). |
 | `matlab/run_novel.m` | NOVEL and GREEDY-FLEET on attack and Monte Carlo cases. |
 | `matlab/run_novel_affected.m` | Affected-only greedy through the same runner. |

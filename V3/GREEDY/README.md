@@ -2,7 +2,7 @@
 
 BDTR ignores deadlines, so beating it does not show that STAR's own design is needed. This baseline uses deadlines in the simplest way.
 
-**Rule:** after a payload failure, take tasks by earliest deadline. Put each one at the queue position, on any capable UAV, that adds the least time, as long as it meets its deadline and makes no on-time task late. If nothing fits, the task waits for the next replan. Placed tasks are never moved again: no chains, no displacement and no refinement.
+**Rule:** after a payload failure, take tasks by earliest deadline. Put each one at the queue position, on any capable UAV, that adds the least time, as long as it meets its deadline and makes no on-time task late. If nothing fits, the task waits for the next replan. In affected-only greedy, placed tasks are never moved again: no chains, no displacement and no refinement. Whole-fleet greedy is different: on each replan it takes every waiting task out of every queue and places all of them again, so a waiting task can move to another UAV or position.
 
 | Version | Which tasks are re-inserted |
 |---|---|
