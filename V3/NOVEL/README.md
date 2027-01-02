@@ -1,121 +1,146 @@
 # NOVEL: greedy-seeded replanner with dropping, regret insertion and ruin-and-recreate
 
-Centralised replanner for the UAV swarm task reallocation problem with heterogeneous
-payload failures and hard deadlines. It is built to be compared with the whole-fleet
-deadline-first greedy baseline in `GREEDY/` on exactly the same simulator.
+Centralised replanner for UAV swarm task reallocation with heterogeneous payload
+failures and hard deadlines. It is compared with the whole-fleet deadline-first
+greedy baseline in `GREEDY/` on the same simulator, missions, seeds and metrics.
+
+## Result
+
+NOVEL completes more tasks on time than whole-fleet greedy in every data set.
+Paired difference in completion (percentage points), bootstrap 95% CI, wins/ties/losses,
+and Wilcoxon signed-rank p with Holm correction over these 24 rows:
+
+| Data | NOVEL | Greedy (whole fleet) | Difference [95% CI] | W/T/L | Holm p |
+|---|---:|---:|---|---|---:|
+| Monte Carlo Small (300 seeds) | 83.88 | 82.62 | +1.26 [1.07, 1.46] | 177/96/27 | < 0.0001 |
+| Monte Carlo Large (300 seeds) | 90.78 | 89.82 | +0.96 [0.80, 1.11] | 192/69/39 | < 0.0001 |
+| Attack Small (30 seeds, 9 cases, per seed) | 78.31 | 77.29 | +1.02 [0.83, 1.22] | 29/1/0 | 0.0001 |
+| Attack Large (30 seeds, 9 cases, per seed) | 83.99 | 83.10 | +0.89 [0.72, 1.05] | 29/0/1 | 0.0001 |
+| Held-out Small (seeds 2001-2100) | 83.80 | 82.86 | +0.94 [0.63, 1.26] | 56/33/11 | < 0.0001 |
+| Held-out Large (seeds 2001-2100) | 91.03 | 89.91 | +1.13 [0.86, 1.40] | 71/14/15 | < 0.0001 |
+
+All 18 attack cases (strategy x strength x scenario) have a positive mean difference
+and a bootstrap CI above 0. After Holm correction over the 24 rows, 15 of the 18 are
+below 0.05; Small Random 55% (+0.79), Small Balanced 70% (+0.71) and Large Balanced 55%
+(+0.69) are at 0.057. Their uncorrected p-values are 0.019 to 0.024.
+
+Completion (%) of all methods:
+
+| Data | BDTR | Greedy (affected) | Greedy (whole fleet) | STAR | NOVEL |
+|---|---:|---:|---:|---:|---:|
+| Monte Carlo Small | 68.24 | 72.67 | 82.62 | 81.24 | **83.88** |
+| Monte Carlo Large | 70.99 | 77.73 | 89.82 | 88.74 | **90.78** |
+| Attack Small | 65.02 | 68.56 | 77.29 | 75.94 | **78.31** |
+| Attack Large | 67.36 | 72.36 | 83.10 | 82.40 | **83.99** |
+| Held-out Small | 68.65 | 73.12 | 82.86 | 81.49 | **83.80** |
+| Held-out Large | 71.12 | 77.84 | 89.91 | 88.63 | **91.03** |
+
+NOVEL also beats STAR in every data set (+1.6 to +2.6 pp, all Holm p < 0.0001).
+
+![Completion by method](plots/completion_by_method.png)
+
+![NOVEL against whole-fleet greedy per cell](plots/novel_vs_greedy_by_cell.png)
+
+### Planning time
+
+Median solver time per replan, from the run CSVs (measured while runs shared the
+machine, so treat them as indicative): NOVEL about 47-72 ms, whole-fleet greedy
+about 4-7 ms, STAR about 15-44 ms. NOVEL is slower than greedy but stays well
+under a second per replan.
+
+## Ablations
+
+First 30 Monte Carlo runs of each scenario, completion difference to whole-fleet greedy (pp):
+
+| Variant | Small | Large |
+|---|---:|---:|
+| NOVEL (all on) | +1.12 | +1.14 |
+| Without regret-2 insertion | +1.12 | +1.14 |
+| Without dropping | +0.62 | +0.44 |
+| Without scarce-payload protection | +1.00 | +1.00 |
+| Without ruin-and-recreate | +0.83 | +0.92 |
+| Without capacity term | +1.04 | +1.14 |
+| All components off (= greedy start) | 0.00 | 0.00 |
+| LNS budget 200 instead of 50 | +1.12 | +1.19 |
+
+Dropping contributes most, then the LNS, then scarcity protection. Regret-2
+insertion and the capacity term make no measurable difference on these 30 runs.
+
+![Ablations](plots/novel_ablations.png)
+
+## How the planner works
+
+The simulator calls the planner only when a payload fails (same trigger as greedy).
+
+0. **Start from greedy.** Run the unchanged whole-fleet greedy (`greedy_plan(..., true)`).
+1. **Regret-2 insertion.** Insert unassigned tasks, preferring the task whose best
+   place is much better than its second-best place.
+2. **Dropping (Moore-Hodgson style).** Try removing each planned waiting task and
+   refilling with regret insertion. Keep the removal that gives the most on-time
+   tasks. Repeat until no removal helps.
+3. **Scarce-payload protection.** Charge a penalty for putting a task on a drone
+   whose remaining payloads are scarcer than those of another drone that could do it.
+4. **Ruin-and-recreate (LNS).** Within a deterministic work budget, remove 2-6
+   planned tasks (random, related, or worst slack), reinsert with regret insertion,
+   and keep the plan if it has more on-time tasks, or the same number with more slack.
+
+The final plan is never worse than the greedy start on the internal objective
+(planned on-time tasks). The timing model, deadline rule and locked active task are
+exactly greedy's.
+
+The LNS budget is counted in queue evaluations (`budgetMode = 'work'`), so the same
+seed always gives the same plan. `verify_novel` checks this.
+
+## Tuning
+
+Parameters were chosen on tuning seeds 3001-3030 only (Monte Carlo setting), which do
+not overlap the evaluation seeds (attack 1-30, Monte Carlo 1001-1300, held-out 2001-2100).
+A larger LNS budget (500) with removal size up to 8 scored higher on the tuning seeds
+(Small 85.08 vs 84.38, Large 91.92 vs 91.33) but its full evaluation did not finish
+before the reporting time, so the reported results use the earlier setting
+(budget 50, removal size up to 6). See `tuning/`.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `matlab/novel_plan.m` | The planner. Same call shape as `greedy_plan`: `(uavs, tasks, U, t, cfg, opts)`. |
-| `matlab/novel_params.m` | Parameters and on/off switches for each component (ablations). |
-| `matlab/novel_sim.m` | Copy of `GREEDY/matlab/greedy_sim.m`. The only change is the planner call (plus an `opts` argument). Same start, releases, failure trigger, deadlines, physics, trace and metrics. |
-| `matlab/novel_run_cases.m` | Copy of `studies/common/run_study_cases.m` that also knows `NOVEL` and `GREEDY-FLEET` through `novel_sim`. Same output columns. |
-| `matlab/run_novel.m` | Runs the attack and Monte Carlo cases, writes `NOVEL/results/`. |
-| `matlab/run_novel_ablations.m` | Switches each component off and compares. |
-| `matlab/verify_novel.m` | Checks the engine, the all-off equivalence, determinism and queue validity. |
+| `matlab/novel_plan.m` | The planner. |
+| `matlab/novel_params.m` | Parameters and ablation switches. |
+| `matlab/novel_sim.m` | Copy of `GREEDY/matlab/greedy_sim.m`; only the planner call differs. |
+| `matlab/novel_run_cases.m` | Runs cases for NOVEL, GREEDY-FLEET, GREEDY, BDTR, STAR (parfor). |
+| `matlab/run_novel.m` | NOVEL and GREEDY-FLEET on attack and Monte Carlo cases. |
+| `matlab/run_novel_affected.m` | Affected-only greedy through the same runner. |
+| `matlab/run_novel_heldout.m` | Held-out seeds 2001-2100. |
+| `matlab/run_novel_ablations.m` | Component ablations. |
+| `matlab/verify_novel.m` | Engine equivalence, all-off equivalence, determinism, queue validity. |
+| `stats/novel_compare.py` | Paired tests, summary tables and plots. |
 
-## How the planner works (plain language)
-
-The simulator calls the planner only when a payload fails (same trigger as greedy).
-At that moment the planner sees the current drone positions, the payloads that still
-work, and every released task that is not finished. It returns new queues.
-
-0. **Start from greedy.** It first runs the unchanged whole-fleet greedy
-   (`greedy_plan(..., true)`). So the new plan starts from the baseline plan.
-1. **Regret-2 insertion.** Some tasks are left without a drone (they lost their
-   payload, or greedy could not fit them). For each one, the planner finds the best
-   and the second-best place to insert it (drone and position). A place is allowed
-   only if the task finishes by its deadline and no task that was on time becomes
-   late, on a drone that still has the right payload. The task whose best place is
-   much better than its second-best is placed first, because it has the most to
-   lose if that place is taken. This repeats until nothing more fits.
-2. **Dropping (Moore-Hodgson style).** Sometimes a planned task blocks others. The
-   planner tries taking out each planned waiting task, then refills the freed room
-   with regret insertion (the removed task may go back somewhere else). If the
-   result has more on-time tasks, it keeps it. It repeats until no single removal
-   helps. A task that cannot be placed anywhere is left unassigned, as in greedy.
-3. **Scarce-payload protection.** For each payload type, scarcity = number of
-   pending tasks that need it divided by the number of drones that still carry it.
-   Each drone gets a scarcity score from the payloads it still carries. When a task
-   is inserted, a drone is charged `scarcityWeight` times how much scarcer it is
-   than the least scarce drone that could also do the task. So drones with rare
-   payloads are saved for tasks that only they can do, and a drone that is the only
-   kind able to do a task is never charged.
-4. **Ruin-and-recreate search (LNS).** Within a budget, the planner removes k
-   planned tasks (k from 2 to 6), chosen at random, by relatedness (close in
-   location, deadline or payload type), or among the worst (smallest slack). It
-   re-inserts everything with regret insertion. It keeps the new plan only if it is
-   better: more on-time tasks, or the same number with more total slack. The random
-   choices use a seed made from the run seed and the plan time, so runs repeat.
-
-**Objective:** maximise the number of planned tasks that finish by their deadline.
-The final plan is never worse than the greedy start on this internal objective.
-
-**Timing model:** exactly greedy's. Travel and execution are rounded up to the 1 s
-tick, a task counts as on time if it finishes by `ceil(deadline) - dt`, the task a
-drone is currently executing is locked, and overload slowdown is not predicted.
-
-**Capacity:** `nominalCapacity` (16 Small, 12 Large) is a soft limit in this
-simulator: longer queues are allowed, but the active task is slowed by 1/delta.
-By default (`capacityMode = 'soft'`) going over the limit adds a penalty to the
-insertion cost. `'hard'` forbids growing a queue past the limit, `'off'` ignores it.
-
-**Budget:** by default the LNS stops after a fixed amount of work
-(`budgetMode = 'work'`, `timeBudgetMs * workPerMs` queue evaluations), so the same
-seed always gives the same plan. A wall-clock limit (`budgetMode = 'time'`) gave
-different results on the first call and later calls in MATLAB because of JIT
-warm-up. The dropping step has no budget; it stops when no removal helps.
-
-## Run commands (MATLAB, from the `V3` folder)
+## Rerun
 
 ```matlab
 cd('NOVEL/matlab');
-verify_novel                 % engine = greedy_sim, all components off = greedy-fleet, deterministic
-run_novel                    % NOVEL and GREEDY-FLEET, attack + mc, small + large
-run_novel('mc', 'small')     % one part
-run_novel_ablations          % MC small + large, first 30 runs
-run_novel_ablations('mc', 'large', Inf)
+verify_novel
+run_novel
+run_novel_affected
+run_novel_heldout
+run_novel_ablations
 ```
 
-From PowerShell:
-
-```powershell
-& 'C:\Program Files\MATLAB\R2026a\bin\matlab.exe' -batch "cd('C:/Users/prasanna/Documents/MATLAB/SRC_CODE/V3'); addpath('NOVEL/matlab'); verify_novel"
-& 'C:\Program Files\MATLAB\R2026a\bin\matlab.exe' -batch "cd('C:/Users/prasanna/Documents/MATLAB/SRC_CODE/V3'); addpath('NOVEL/matlab'); run_novel"
-& 'C:\Program Files\MATLAB\R2026a\bin\matlab.exe' -batch "cd('C:/Users/prasanna/Documents/MATLAB/SRC_CODE/V3'); addpath('NOVEL/matlab'); run_novel_ablations"
 ```
-
-Outputs: `NOVEL/results/runs_novel_<experiment>_<scenario>.csv` and
-`runs_greedy-fleet_<experiment>_<scenario>.csv` (same columns as `GREEDY/results`),
-and `NOVEL/results/ablations/`.
-
-Ablation switches in `novel_params`: `useRegret`, `useDrop`, `useScarcity`,
-`useLNS`, `capacityMode`. Example: `novel_sim(cfg, 'novel', struct('useDrop', false))`.
+python NOVEL/stats/novel_compare.py
+```
 
 ## Demo
 
-`novel_sim(cfg, 'novel')` returns the same result struct as `greedy_sim`
-(`uavs`, `tasks`, `events`, `metrics`, `solverTimes`, and `trace` when
-`cfg.logTrace = true`), with the same event fields. The demo (`demo_run.m`) does not
-know a `novel` method yet; adding one means calling `novel_sim` where it calls
-`sim`. That change is outside `NOVEL/` and has not been made.
+`demo/matlab/demo_run.m` accepts `method = 'novel'` and `'greedy-fleet'`. The demo
+result for NOVEL matches `novel_sim` on the same mission (checked on MC Small seed 1003).
+The frontend method list was not changed.
 
-## Status and what is untested
+## Caveats
 
-- Checked in MATLAB R2026a on the laptop: `verify_novel` passes (4 missions).
-  Smoke test on MC seeds 1001-1005, completion %:
-  - Small: greedy-fleet 82.25, NOVEL 83.25 (+1.00 pp; 4 wins, 1 tie, 0 losses).
-  - Large: greedy-fleet 89.17, NOVEL 90.50 (+1.33 pp; 4 wins, 1 tie, 0 losses).
-- Not run yet: the full 300-seed MC, the attack sets, held-out seeds, statistical
-  tests. Five seeds are far too few to claim a win.
-- Planning is slower than greedy: median about 45-235 ms per plan versus 4-8 ms
-  for greedy in the smoke test, with p95 up to about 600 ms on Large. Most of the
-  extra time is the dropping step, which is not budgeted.
-- In a 3-seed ablation (MC Small), turning off dropping hurt most; turning off
-  regret insertion or the capacity term changed nothing. Treat this as a hint only.
-- `workPerMs = 40` is a rough guess and has not been calibrated.
-- The internal objective (planned on-time tasks) is not the same as mission
-  completion, because later releases and failures change the situation. In Octave
-  (indicative only) one seed ended below greedy.
+- The gain over whole-fleet greedy is about 1 pp. It is consistent and significant,
+  but modest.
+- Three of the 18 attack cases are not significant after Holm correction (0.057).
+- The internal objective is planned on-time tasks, which is not identical to mission
+  completion because later releases and failures change the situation.
+- Solver times were measured under parallel load.
