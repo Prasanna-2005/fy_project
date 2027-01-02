@@ -1,5 +1,9 @@
 # NOVEL: greedy-seeded replanner with dropping, regret insertion and ruin-and-recreate
 
+**Current comparison:** [fresh-seed study with matched replanning triggers](studies/triggers/README.md).
+The results below are from the earlier evaluation, which replanned only on payload failures.
+Greedy on a timer scored higher than NOVEL on failures only.
+
 Centralised replanner for UAV swarm task reallocation with heterogeneous payload
 failures and hard deadlines. It is compared with the whole-fleet deadline-first
 greedy baseline in `GREEDY/` on the same simulator, missions, seeds and metrics.
@@ -70,19 +74,27 @@ insertion and the capacity term make no measurable difference on these 30 runs.
 
 ## How the planner works
 
-The simulator calls the planner only when a payload fails (same trigger as greedy).
+By default the simulator calls the planner only when a payload fails (same trigger as greedy).
+When a task is released, both methods initially assign it by priority to the capable drone
+with the shortest queue. Two optional triggers, off by default and identical for greedy and
+NOVEL, add replanning: `cfg.replanOnRelease = true` replans on every tick with a task release,
+and `cfg.replanEverySec = N` replans every N seconds. If several triggers fall on the same
+tick, the planner runs once (a failure replan covers the newly released tasks).
 
 0. **Start from greedy.** Run the unchanged whole-fleet greedy (`greedy_plan(..., true)`).
-1. **Regret-2 insertion.** Insert unassigned tasks, preferring the task whose best
-   place is much better than its second-best place.
-2. **Dropping (Moore-Hodgson style).** Try removing each planned waiting task and
+1. **Exhaustive remove-one-and-reinsert (ejection move).** Try removing each planned waiting task and
    refilling with regret insertion. Keep the removal that gives the most on-time
    tasks. Repeat until no removal helps.
-3. **Scarce-payload protection.** Charge a penalty for putting a task on a drone
+2. **Scarce-payload protection.** Charge a penalty for putting a task on a drone
    whose remaining payloads are scarcer than those of another drone that could do it.
-4. **Ruin-and-recreate (LNS).** Within a deterministic work budget, remove 2-6
+3. **Ruin-and-recreate (LNS).** Within a deterministic work budget, remove 2-6
    planned tasks (random, related, or worst slack), reinsert with regret insertion,
    and keep the plan if it has more on-time tasks, or the same number with more slack.
+
+Re-insertion uses regret-2: the task whose best place is much better than its second-best
+place is inserted first. `regretK = 1` instead inserts the cheapest (task, position) pair each time.
+The earlier separate regret-insertion step before dropping was a no-op and has been removed;
+the earlier ablation labelled NO-REGRET switched off only that step.
 
 The final plan is never worse than the greedy start on the internal objective
 (planned on-time tasks). The timing model, deadline rule and locked active task are
@@ -98,7 +110,10 @@ not overlap the evaluation seeds (attack 1-30, Monte Carlo 1001-1300, held-out 2
 A larger LNS budget (500) with removal size up to 8 scored higher on the tuning seeds
 (Small 85.08 vs 84.38, Large 91.92 vs 91.33) but its full evaluation did not finish
 before the reporting time, so the reported results use the earlier setting
-(budget 50, removal size up to 6). See `tuning/`.
+(budget 50, removal size up to 6). See `tuning/`. `tuning/novel_regenerate_tuning.m` regenerates the tuning CSVs with the current code
+into `tuning/regenerated/`.
+Seeds 2001-2100 were not used for tuning, but greedy and STAR results on them existed before
+NOVEL was designed. Seeds 4001-4300 in `studies/triggers` are fresh.
 
 ## Files
 
@@ -140,7 +155,10 @@ The frontend method list was not changed.
 
 - The gain over whole-fleet greedy is about 1 pp. It is consistent and significant,
   but modest.
-- Three of the 18 attack cases are not significant after Holm correction (0.057).
+- Three of the 18 attack cases are not significant after Holm correction over the 24 headline
+rows (0.057). Over the broader family of 90 tests in `summary_attack_cells.csv`, 8 of the 18
+attack cases are not significant. The fresh-seed study uses one predefined family: 10 comparisons
+(5 triggers x 2 scenarios).
 - The internal objective is planned on-time tasks, which is not identical to mission
   completion because later releases and failures change the situation.
 - Solver times were measured under parallel load.
