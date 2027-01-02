@@ -30,6 +30,8 @@ def load(method, trig, sc):
         return None
     t = pd.concat([pd.read_csv(f) for f in files]).sort_values("seed").reset_index(drop=True)
     assert t.seed.is_unique, (method, trig, sc)
+    assert t.seed.tolist() == list(range(4001, 4301)), (method, trig, sc, "incomplete seeds")
+    assert set(t.trigger) == {trig} and set(t.scenario) == {sc}
     return t
 
 
@@ -69,9 +71,12 @@ def main():
                              "method_plan_ms_p95_median": t.solver_ms_p95.median(),
                              "greedy_plan_ms_median": g.solver_ms_median.median(),
                              "greedy_plan_ms_p95_median": g.solver_ms_p95.median(),
-                             "method_replans_median": t.reallocationCount.median() if "reallocationCount" in t else np.nan})
+                             "method_deadline_misses": int(t.nDeadlineMiss.sum()),
+                             "greedy_deadline_misses": int(g.nDeadlineMiss.sum()),
+                             "method_R_time": t.R_time.mean(), "greedy_R_time": g.R_time.mean()})
     s = pd.DataFrame(rows)
     main_mask = s.method == "novel"
+    assert main_mask.sum() == 10
     s["p_holm"] = np.nan
     s.loc[main_mask, "p_holm"] = holm(s.loc[main_mask, "p"].to_numpy())
     s.to_csv(OUT / "summary_triggers.csv", index=False)
