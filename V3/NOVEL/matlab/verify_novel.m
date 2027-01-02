@@ -24,7 +24,10 @@ variants = {struct(), struct('useRegret', false), struct('useDrop', false), ...
 for sc = {'small', 'large'}
     ds = load(fullfile(v3, 'shared', 'datasets', ['mc_' sc{1} '.mat']), 'runs');
     for r = [1 2]
+      for trig = 1:5
         cfg = ds.runs(r).cfg; cfg.logTrace = true; cfg.novelSeed = ds.runs(r).seed;
+        cfg.replanOnRelease = (trig == 2);
+        periods = [0 0 60 30 10]; cfg.replanEverySec = periods(trig);
 
         g = greedy_sim(cfg, 'greedy-fleet');
         b = novel_sim(cfg, 'greedy-fleet');
@@ -43,8 +46,9 @@ for sc = {'small', 'large'}
             x = novel_sim(cfg, 'novel', variants{v});
             checkQueues(x);
         end
-        fprintf('[PASS] %s run %d: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy %.4f, novel %.4f\n', ...
-            sc{1}, r, g.metrics.completionRate, n1.metrics.completionRate);
+        fprintf('[PASS] %s run %d trigger %d: engine = greedy_sim, all-off = greedy-fleet, deterministic, queues valid. greedy %.4f, novel %.4f\n', ...
+            sc{1}, r, trig, g.metrics.completionRate, n1.metrics.completionRate);
+      end
     end
 end
 fprintf('VERIFY_NOVEL PASSED\n');

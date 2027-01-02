@@ -7,7 +7,7 @@ function run_novel_ablations(experiment, scenario, nRuns)
 %     GREEDY-FLEET   whole-fleet greedy (reference, same engine)
 %     NOVEL          all components on
 %     NO-REGRET      regret-2 insertion off
-%     NO-DROP        Moore-Hodgson-style dropping off
+%     NO-DROP        exhaustive remove-one-and-reinsert (ejection move) off
 %     NO-SCARCITY    scarce-payload protection off
 %     NO-LNS         ruin-and-recreate off
 %     NO-CAPACITY    capacity term off

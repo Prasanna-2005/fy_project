@@ -18,6 +18,8 @@ if nargin < 2 || isempty(mode), mode = 'greedy'; end
 assert(ismember(mode, {'greedy', 'greedy-fleet', 'star'}), 'greedy_sim:mode', 'Unknown mode "%s".', mode);
 every = 0;
 if isfield(cfg, 'replanEverySec') && ~isempty(cfg.replanEverySec), every = cfg.replanEverySec; end
+onRelease = isfield(cfg, 'replanOnRelease') && ~isempty(cfg.replanOnRelease) && logical(cfg.replanOnRelease);
+
 assert(every == 0 || ~strcmp(mode, 'greedy'), 'greedy_sim:periodic', ...
     'Periodic replanning needs mode "greedy-fleet" or "star".');
 
@@ -81,6 +83,8 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
                 [uavs, tasks, evRel] = bdtrAssignSingleTask(uavs, tasks, j, t);
                 events = [events, evRel]; %#ok<AGROW>
     end
+    % ---- Optional release trigger (off by default) ----
+    releasedReplan = onRelease && ~isempty(releasedNow) && t > 0;
 
     [uavs, justChanged, degradedUAVs, degradedCaps] = fireCapabilityChanges(uavs, cfg, t);
 
@@ -101,6 +105,12 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
     end
 
     % ---- Optional periodic replanning (off by default) ----
+    if releasedReplan && ~replanned
+        replanned = true;
+        prevUAV = [tasks.assignedUAV];
+        replan([], []);
+    end
+
     if every > 0 && t > 0 && mod(t, every) == 0 && ~replanned
         prevUAV = [tasks.assignedUAV];
         replan([], []);

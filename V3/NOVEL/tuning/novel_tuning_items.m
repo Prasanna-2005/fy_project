@@ -2,7 +2,7 @@ function items = novel_tuning_items(scenario, seeds)
 % NOVEL_TUNING_ITEMS  Monte Carlo setting (Random, 55%) on tuning seeds only.
 %   Tuning seeds 3001-3030 are disjoint from attack (1-30), MC (1001-1300) and
 %   held-out (2001-2100) seeds. Same recipe as studies/heldout_seeds.
-v3 = 'C:/Users/prasanna/Documents/MATLAB/SRC_CODE/V3';
+v3 = fileparts(fileparts(fileparts(mfilename('fullpath'))));   % V3 folder
 addpath(fullfile(v3, 'shared', 'config'), fullfile(v3, 'shared', 'generators'));
 cfgExp = experiment_config();
 mc = cfgExp.montecarlo;

@@ -9,11 +9,10 @@ function [uavs, tasks, planLog] = novel_plan(uavs, tasks, U, t, cfg, opts)
 %
 %   Steps (each can be switched off in novel_params):
 %   0. Start from the whole-fleet greedy plan (greedy_plan, unchanged).
-%   1. Regret-2 insertion: repeatedly place the unassigned task whose best and
-%      second-best insertion differ most, at its best feasible position.
-%   2. Moore-Hodgson-style dropping: take one planned waiting task out, refill
-%      with regret insertion, keep the change only if more tasks are on time.
-%   3. Ruin-and-recreate: remove k planned tasks (random / related / worst),
+%   1. Exhaustive remove-one-and-reinsert (ejection move): take one planned
+%      waiting task out, refill with regret insertion, keep the change only if
+%      more tasks are on time. Repeat until no single removal helps.
+%   2. Ruin-and-recreate: remove k planned tasks (random / related / worst),
 %      re-insert with regret insertion, accept only if the plan improves
 %      (more on-time tasks; ties: more total slack), until the time budget.
 %   Scarce-payload protection adds a cost for giving a task to a UAV whose
@@ -91,19 +90,8 @@ end
 Q = Qg; nCur = ng; sCur = sg;
 stats = struct('regretAdded', 0, 'dropped', 0, 'relocated', 0, 'lnsIter', 0, 'lnsAccepted', 0);
 
-pool0 = candidatePool(Q);
 
-% ======================= 1. Regret-2 insertion =======================
-if P.useRegret && ~isempty(pool0)
-    [Q1, pool1] = regretInsert(Q, pool0);
-    [n1, s1, v1] = evaluate(Q1);
-    if v1 && better(n1, s1, nCur, sCur)
-        stats.regretAdded = n1 - nCur;
-        Q = Q1; nCur = n1; sCur = s1;
-    end
-end
-
-% ======================= 2. Dropping =======================
+% ======================= 1. Exhaustive remove-one-and-reinsert =======================
 if P.useDrop
     workDrop0 = workUnits;
     dropCut = false;
@@ -151,7 +139,7 @@ if P.useLNS && P.timeBudgetMs > 0
         op = ops{1 + floor(rand() * numel(ops))};
         R = selectRemoval(Q, planned, k, op);
         Qr = removeTasks(Q, R);
-        [Qr, ~] = regretInsert(Qr, [candidatePool(Qr), R]);
+        [Qr, ~] = regretInsert(Qr, candidatePool(Qr));   % the pool already contains the removed tasks R
         [nr, sr, vr] = evaluate(Qr);
         if vr && better(nr, sr, nCur, sCur)
             Q = Qr; nCur = nr; sCur = sr;

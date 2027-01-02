@@ -4,8 +4,9 @@ function p = novel_params(overrides)
 %   p = novel_params(overrides)   defaults with fields of struct overrides replaced
 %
 % Component switches (set to false for ablations):
-%   useRegret     regret-2 insertion of unassigned / failed-payload tasks
-%   useDrop       Moore-Hodgson-style dropping (with re-insertion elsewhere)
+%   useRegret     (unused: the separate regret step was removed as a no-op)
+%   regretK       2 = regret-2 insertion inside dropping and LNS; 1 = cheapest insertion
+%   useDrop       exhaustive remove-one-and-reinsert (ejection move) (with re-insertion elsewhere)
 %   useScarcity   scarce-payload protection (penalty in the insertion cost)
 %   useLNS        ruin-and-recreate search within the time budget
 % With every switch false, novel_plan returns exactly the whole-fleet greedy plan.
@@ -23,7 +24,7 @@ p.useLNS      = true;
 p.startFromGreedy = true;
 
 % ---- Regret insertion ----
-p.regretK = 2;              % regret-k (2 = second best minus best)
+p.regretK = 2;              % regret-k (2 = second best minus best; 1 = cheapest insertion)
 
 % ---- Dropping ----
 p.dropMaxPasses = 30;       % safety cap on drop iterations per plan

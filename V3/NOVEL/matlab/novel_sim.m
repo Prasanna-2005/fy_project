@@ -1,6 +1,6 @@
 function result = novel_sim(cfg, mode, opts)
 % NOVEL_SIM  One mission with the NOVEL planner (greedy start + regret insertion +
-%   Moore-Hodgson-style dropping + scarce-payload protection + ruin-and-recreate).
+%   exhaustive remove-one-and-reinsert (ejection move) + scarce-payload protection + ruin-and-recreate).
 %   result = novel_sim(cfg)                 NOVEL planner (default)
 %   result = novel_sim(cfg, 'novel', opts)  opts overrides novel_params defaults
 %   mode 'greedy-fleet'  whole-fleet greedy inside this same engine (reference)
@@ -20,6 +20,7 @@ if nargin < 3 || isempty(opts), opts = struct(); end
 assert(ismember(mode, {'novel', 'greedy', 'greedy-fleet'}), 'novel_sim:mode', 'Unknown mode "%s".', mode);
 every = 0;
 if isfield(cfg, 'replanEverySec') && ~isempty(cfg.replanEverySec), every = cfg.replanEverySec; end
+onRelease = isfield(cfg, 'replanOnRelease') && ~isempty(cfg.replanOnRelease) && logical(cfg.replanOnRelease);
 assert(every == 0 || ~strcmp(mode, 'greedy'), 'novel_sim:periodic', ...
     'Periodic replanning needs mode "novel" or "greedy-fleet".');
 
@@ -83,6 +84,9 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
                 [uavs, tasks, evRel] = bdtrAssignSingleTask(uavs, tasks, j, t);
                 events = [events, evRel]; %#ok<AGROW>
     end
+    % ---- Optional release trigger (off by default): replan the fleet right
+    % after the tasks released on this tick were assigned by the rule above ----
+    releasedReplan = onRelease && ~isempty(releasedNow) && t > 0;
 
     [uavs, justChanged, degradedUAVs, degradedCaps] = fireCapabilityChanges(uavs, cfg, t);
 
@@ -103,6 +107,12 @@ for t = 0:cfg.sim.dt:cfg.sim.tEnd
     end
 
     % ---- Optional periodic replanning (off by default) ----
+    if releasedReplan && ~replanned
+        replanned = true;
+        prevUAV = [tasks.assignedUAV];
+        replan([], []);
+    end
+
     if every > 0 && t > 0 && mod(t, every) == 0 && ~replanned
         prevUAV = [tasks.assignedUAV];
         replan([], []);
