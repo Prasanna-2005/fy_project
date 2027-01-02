@@ -27,6 +27,8 @@ p.regretK = 2;              % regret-k (2 = second best minus best)
 
 % ---- Dropping ----
 p.dropMaxPasses = 30;       % safety cap on drop iterations per plan
+p.dropOrder     = 'queue';    % order of drop candidates: 'queue', 'slack', 'long', 'late'
+p.dropBudgetMs  = 0;        % work budget for the dropping step (ms, x workPerMs); 0 = no limit (tuning: a 40 limit cost ~0.4 pp)
 
 % ---- Scarce-payload protection ----
 % penalty (seconds) = scarcityWeight * max(0, scarcity(i) - bestScarcity(k))
@@ -68,6 +70,7 @@ p.relatedCapBonus = 30;     % related removal: bonus (s) for needing the same pa
 % ---- Determinism ----
 % The LNS seeds the RNG from cfg.novelSeed (set by run_novel to the run seed)
 % and the plan time t, and restores the previous RNG state afterwards.
+p.slackTieBreak = true;     % accept equal on-time count with more total slack
 p.seed = [];                % optional fixed seed; overrides cfg.novelSeed
 
 if nargin >= 1 && ~isempty(overrides)

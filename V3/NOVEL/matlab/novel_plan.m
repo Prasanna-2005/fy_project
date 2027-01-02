@@ -105,12 +105,16 @@ end
 
 % ======================= 2. Dropping =======================
 if P.useDrop
+    workDrop0 = workUnits;
+    dropCut = false;
     for pass = 1:P.dropMaxPasses
         pool = candidatePool(Q);
         if isempty(pool), break; end
         planned = [Q{:}];
+        planned = orderDropCandidates(Q, planned);
         bestGain = 0; bestQ = {}; bestS = -Inf;
         for d = planned
+            if dropBudgetSpent(workDrop0), dropCut = true; break; end
             Qd = removeTasks(Q, d);
             [Qd, ~] = regretInsert(Qd, [pool, d]);
             [nd, sd, vd] = evaluate(Qd);
@@ -124,6 +128,7 @@ if P.useDrop
         stats.dropped = stats.dropped + numel(setdiff(before, after));
         stats.relocated = stats.relocated + numel(intersect(gone, [bestQ{:}]));
         Q = bestQ; nCur = nCur + bestGain; sCur = bestS;
+        if dropCut, break; end
     end
 end
 
@@ -213,6 +218,43 @@ planLog.novel.finalOnTime = nCur;
         end
     end
 
+
+    function tf = dropBudgetSpent(workDrop0)
+        tf = P.dropBudgetMs > 0 && (workUnits - workDrop0) >= P.dropBudgetMs * P.workPerMs;
+    end
+
+
+    function ord = orderDropCandidates(Qx, planned)
+        % Try the most promising removals first, so a drop budget cuts the least useful ones.
+        ord = planned;
+        if isempty(planned) || strcmp(P.dropOrder, 'queue'), return; end
+        key = zeros(1, numel(planned));
+        idxOf = zeros(1, nT); uavOf = zeros(1, nT);
+        slack = zeros(1, nT);
+        for ii = 1:nU
+            q = Qx{ii};
+            if isempty(q), continue; end
+            C = finishTimes(q, ii);
+            slack(q) = lastOk(q) - C;
+            idxOf(q) = 1:numel(q); uavOf(q) = ii;
+        end
+        for jj = 1:numel(planned)
+            d = planned(jj);
+            switch P.dropOrder
+                case 'slack'      % most slack first: cheap to lose, frees time
+                    key(jj) = -slack(d);
+                case 'long'       % longest execution first (Moore-Hodgson drops the longest)
+                    key(jj) = -execT(d);
+                case 'late'       % latest deadline first
+                    key(jj) = -lastOk(d);
+                otherwise
+                    key(jj) = jj;
+            end
+        end
+        [~, o] = sortrows([key(:), planned(:)]);
+        ord = planned(o);
+    end
+
     function C = finishTimes(q, i)
         % Finish time of each task in waiting queue q of UAV i (greedy_plan's model).
         workUnits = workUnits + 1;
@@ -240,7 +282,11 @@ planLog.novel.finalOnTime = nCur;
     end
 
     function tf = better(n1, s1, n2, s2)
-        tf = n1 > n2 || (n1 == n2 && s1 > s2 + 1e-9);
+        if P.slackTieBreak
+            tf = n1 > n2 || (n1 == n2 && s1 > s2 + 1e-9);
+        else
+            tf = n1 > n2;   % keep the current (greedy-like) plan unless more tasks are on time
+        end
     end
 
     function pool = candidatePool(Qx)

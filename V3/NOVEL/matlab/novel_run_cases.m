@@ -7,6 +7,8 @@ function T = novel_run_cases(items, algo, window, opts)
 %   window: attack window in seconds, copied into the output
 %   opts:   novel_params overrides for 'NOVEL' (ablations)
 %   Each run sets cfg.novelSeed = item.seed so the LNS is deterministic per run.
+%   Runs are independent and executed with parfor (falls back to a serial loop
+%   when the Parallel Computing Toolbox is not available).
 
 if nargin < 4 || isempty(opts), opts = struct(); end
 novelDir = fileparts(fileparts(mfilename('fullpath')));
@@ -29,7 +31,7 @@ clear sim;
 n = numel(items);
 rows = cell(n, 1);
 t0 = tic;
-for r = 1:n
+parfor r = 1:n
     item = items(r);
     cfg = item.cfg;
     cfg.logTrace = true;   % snapshots only; decisions are unchanged
@@ -67,8 +69,9 @@ for r = 1:n
         row.displaced_count = m.displaced_count;
     end
     pe = paper_exact_metrics(res, cfg);
-    for f = fieldnames(pe)'
-        row.(f{1}) = pe.(f{1});
+    peNames = fieldnames(pe);
+    for pf = 1:numel(peNames)
+        row.(peNames{pf}) = pe.(peNames{pf});
     end
     rows{r} = struct2table(row);
     if mod(r, 60) == 0 || r == n
@@ -76,4 +79,5 @@ for r = 1:n
     end
 end
 T = vertcat(rows{:});
+fprintf('  [%s | %s] %d runs (%.0f s)\n', algo, items(1).scenario, n, toc(t0));
 end
